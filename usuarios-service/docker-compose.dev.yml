@@ -1,0 +1,41 @@
+# usa el RabbitMQ del compose de auth-service, hay que levantar ese primero
+services:
+  postgres:
+    image: postgres:17
+    container_name: usuarios-postgres
+    environment:
+      POSTGRES_DB: usuarios_db
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+    ports:
+      - "5434:5432"
+    volumes:
+      - usuarios_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d usuarios_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  usuarios-service:
+    build: .
+    container_name: usuarios-service
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/usuarios_db
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      RABBITMQ_HOST: host.docker.internal
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      # tiene que ser el mismo secreto que usa auth-service
+      JWT_SECRET: ${JWT_SECRET:-secreto-solo-para-desarrollo-local-0123456789}
+    ports:
+      - "8082:8082"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  usuarios_pgdata:
