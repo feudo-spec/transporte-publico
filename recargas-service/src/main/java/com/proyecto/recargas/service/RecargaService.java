@@ -12,6 +12,7 @@ import com.proyecto.recargas.repository.MetodoPagoRepository;
 import com.proyecto.recargas.repository.RecargaRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -35,8 +36,8 @@ public class RecargaService {
      * Sin @Transactional a propósito: no se mantiene una conexión de BD abierta durante
      * la llamada remota, y el save() del repositorio ya es transaccional.
      */
-    public RecargaResponse recargar(RecargaRequest request) {
-        validarMetodoPago(request);
+    public RecargaResponse recargar(RecargaRequest request, UUID usuarioId) {
+        validarMetodoPago(request, usuarioId);
 
         // Pago simulado: se aprueba automáticamente.
         String referencia = generarReferencia();
@@ -49,7 +50,7 @@ public class RecargaService {
 
         Recarga recarga = Recarga.builder()
                 .tarjetaId(request.getTarjetaId())
-                .usuarioId(request.getUsuarioId())
+                .usuarioId(usuarioId)
                 .metodoPagoId(request.getMetodoPagoId())
                 .monto(request.getMonto())
                 .estado(APROBADA)
@@ -64,26 +65,35 @@ public class RecargaService {
         }
     }
 
-    public List<RecargaResponse> listar() {
-        return recargaRepository.findAll().stream().map(this::toResponse).toList();
+    public List<RecargaResponse> listar(UUID usuarioId, boolean admin) {
+        List<Recarga> recargas = admin
+                ? recargaRepository.findAll()
+                : recargaRepository.findByUsuarioIdOrderByFechaRecargaDesc(usuarioId);
+        return recargas.stream().map(this::toResponse).toList();
     }
 
-    public RecargaResponse obtenerPorId(UUID id) {
-        return recargaRepository.findById(id)
-                .map(this::toResponse)
+    public RecargaResponse obtenerPorId(UUID id, UUID usuarioId, boolean admin) {
+        Recarga recarga = recargaRepository.findById(id)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Recarga no encontrada: id " + id));
+        if (!admin && !recarga.getUsuarioId().equals(usuarioId)) {
+            throw new AccessDeniedException("La recarga no pertenece al usuario");
+        }
+        return toResponse(recarga);
     }
 
-    public List<RecargaResponse> listarPorUsuario(UUID usuarioId) {
+    public List<RecargaResponse> listarPorUsuario(UUID usuarioId, UUID solicitante, boolean admin) {
+        if (!admin && !usuarioId.equals(solicitante)) {
+            throw new AccessDeniedException("No puede consultar recargas de otro usuario");
+        }
         return recargaRepository.findByUsuarioIdOrderByFechaRecargaDesc(usuarioId)
                 .stream().map(this::toResponse).toList();
     }
 
-    private void validarMetodoPago(RecargaRequest request) {
+    private void validarMetodoPago(RecargaRequest request, UUID usuarioId) {
         MetodoPago metodo = metodoPagoRepository.findById(request.getMetodoPagoId())
                 .orElseThrow(() -> new RecursoNoEncontradoException(
                         "Método de pago no encontrado: id " + request.getMetodoPagoId()));
-        if (!metodo.getUsuarioId().equals(request.getUsuarioId())) {
+        if (!metodo.getUsuarioId().equals(usuarioId)) {
             throw new OperacionInvalidaException("El método de pago no pertenece al usuario");
         }
         if (!Boolean.TRUE.equals(metodo.getActivo())) {

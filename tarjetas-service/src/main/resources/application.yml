@@ -30,3 +30,11 @@ spring:
     properties:
       hibernate:
         dialect: org.hibernate.dialect.PostgreSQLDialect
+
+jwt:
+  # El mismo secreto con el que firma auth-service (mínimo 32 caracteres).
+  secret: ${JWT_SECRET}
+
+internal:
+  # Clave que debe enviar recargas-service en X-Internal-Key (mínimo 16 caracteres).
+  api-key: ${INTERNAL_API_KEY}

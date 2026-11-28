@@ -9,6 +9,7 @@ import com.proyecto.tarjetas.exception.TarjetaNoEncontradaException;
 import com.proyecto.tarjetas.repository.TarjetaRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,35 +30,35 @@ public class TarjetaService {
     private final ApplicationEventPublisher eventPublisher;
 
     @Transactional
-    public TarjetaResponse crear(TarjetaRequest request) {
+    public TarjetaResponse crear(TarjetaRequest request, UUID usuarioId) {
         if (repository.existsByNumeroTarjeta(request.getNumeroTarjeta())) {
             throw new OperacionInvalidaException(
                     "Ya existe una tarjeta con número " + request.getNumeroTarjeta());
         }
         Tarjeta tarjeta = Tarjeta.builder()
                 .numeroTarjeta(request.getNumeroTarjeta())
-                .usuarioId(request.getUsuarioId())
-                .saldo(scale(request.getSaldoInicial() != null ? request.getSaldoInicial() : BigDecimal.ZERO))
+                .usuarioId(usuarioId)
+                .saldo(scale(BigDecimal.ZERO))
                 .estado(ACTIVA)
-                .porcentajeDescuento(scale(request.getPorcentajeDescuento() != null
-                        ? request.getPorcentajeDescuento() : BigDecimal.ZERO))
+                .porcentajeDescuento(scale(BigDecimal.ZERO))
                 .build();
         return toResponse(repository.save(tarjeta));
     }
 
     @Transactional(readOnly = true)
-    public List<TarjetaResponse> listar() {
-        return repository.findAll().stream().map(this::toResponse).toList();
+    public List<TarjetaResponse> listar(UUID usuarioId, boolean admin) {
+        List<Tarjeta> tarjetas = admin ? repository.findAll() : repository.findByUsuarioId(usuarioId);
+        return tarjetas.stream().map(this::toResponse).toList();
     }
 
     @Transactional(readOnly = true)
-    public TarjetaResponse obtenerPorId(UUID id) {
-        return toResponse(buscarPorId(id));
+    public TarjetaResponse obtenerPorId(UUID id, UUID usuarioId, boolean admin) {
+        return toResponse(buscarVisible(id, usuarioId, admin));
     }
 
     @Transactional(readOnly = true)
-    public SaldoResponse consultarSaldo(UUID id) {
-        Tarjeta t = buscarPorId(id);
+    public SaldoResponse consultarSaldo(UUID id, UUID usuarioId, boolean admin) {
+        Tarjeta t = buscarVisible(id, usuarioId, admin);
         return new SaldoResponse(t.getId(), t.getNumeroTarjeta(), t.getSaldo());
     }
 
@@ -121,6 +122,15 @@ public class TarjetaService {
     private Tarjeta buscarPorId(UUID id) {
         return repository.findById(id)
                 .orElseThrow(() -> new TarjetaNoEncontradaException("Tarjeta no encontrada: id " + id));
+    }
+
+    /** Solo el dueño o un administrador pueden ver la tarjeta (403 para los demás). */
+    private Tarjeta buscarVisible(UUID id, UUID usuarioId, boolean admin) {
+        Tarjeta t = buscarPorId(id);
+        if (!admin && !usuarioId.equals(t.getUsuarioId())) {
+            throw new AccessDeniedException("La tarjeta no pertenece al usuario");
+        }
+        return t;
     }
 
     private Tarjeta buscarPorNumero(String numero) {

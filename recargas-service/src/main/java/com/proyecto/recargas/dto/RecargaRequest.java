@@ -15,9 +15,6 @@ public class RecargaRequest {
     private UUID tarjetaId;
 
     @NotNull
-    private UUID usuarioId;
-
-    @NotNull
     private UUID metodoPagoId;
 
     @NotNull

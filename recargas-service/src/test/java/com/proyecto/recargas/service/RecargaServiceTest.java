@@ -40,8 +40,10 @@ class RecargaServiceTest {
 
     @Test
     void acreditaYGuardaLaRecargaAprobada() {
-        RecargaResponse primera = service.recargar(request(USUARIO));
-        RecargaResponse segunda = service.recargar(request(USUARIO));
+        RecargaResponse primera = service.recargar(request(), USUARIO);
+        RecargaResponse segunda = service.recargar(request(), USUARIO);
+
+        assertEquals(USUARIO, primera.getUsuarioId());
 
         assertEquals("APROBADA", primera.getEstado());
         assertTrue(primera.getReferenciaPago().matches("REC-\\d+"));
@@ -51,7 +53,7 @@ class RecargaServiceTest {
 
     @Test
     void rechazaMetodoDeOtroUsuarioSinAcreditar() {
-        assertThrows(OperacionInvalidaException.class, () -> service.recargar(request(UUID.randomUUID())));
+        assertThrows(OperacionInvalidaException.class, () -> service.recargar(request(), UUID.randomUUID()));
         verifyNoInteractions(tarjetas, recargas);
     }
 
@@ -59,14 +61,13 @@ class RecargaServiceTest {
     void noGuardaSiFallaLaAcreditacion() {
         when(tarjetas.acreditar(any())).thenThrow(new IllegalStateException("caído"));
 
-        assertThrows(IllegalStateException.class, () -> service.recargar(request(USUARIO)));
+        assertThrows(IllegalStateException.class, () -> service.recargar(request(), USUARIO));
         verifyNoInteractions(recargas);
     }
 
-    private RecargaRequest request(UUID usuarioId) {
+    private RecargaRequest request() {
         RecargaRequest r = new RecargaRequest();
         r.setTarjetaId(TARJETA);
-        r.setUsuarioId(usuarioId);
         r.setMetodoPagoId(METODO);
         r.setMonto(new BigDecimal("5.00"));
         return r;

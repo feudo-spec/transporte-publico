@@ -27,6 +27,17 @@ spring:
           tarjetas-service:
             connectTimeout: 3000
             readTimeout: 10000
+            defaultRequestHeaders:
+              X-Internal-Key:
+                - ${internal.api-key}
 
 tarjetas-service:
   url: ${TARJETAS_SERVICE_URL:http://localhost:8082}
+
+jwt:
+  # El mismo secreto con el que firma auth-service (mínimo 32 caracteres).
+  secret: ${JWT_SECRET}
+
+internal:
+  # La misma clave que tiene tarjetas-service (mínimo 16 caracteres).
+  api-key: ${INTERNAL_API_KEY}

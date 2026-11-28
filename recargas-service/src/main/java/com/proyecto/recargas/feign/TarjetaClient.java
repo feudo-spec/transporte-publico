@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 @FeignClient(name = "tarjetas-service", url = "${tarjetas-service.url}")
 public interface TarjetaClient {
 
-    @PostMapping("/api/tarjetas/acreditar")
+    /** La cabecera X-Internal-Key se configura en application.yml (defaultRequestHeaders). */
+    @PostMapping("/internal/tarjetas/acreditar")
     AcreditarResponse acreditar(@RequestBody AcreditarRequest request);
 }

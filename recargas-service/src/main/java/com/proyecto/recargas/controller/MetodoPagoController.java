@@ -6,11 +6,13 @@ import com.proyecto.recargas.service.MetodoPagoService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.UUID;
 
+/** El usuario sale siempre del claim sub del token, nunca de la petición. */
 @RestController
 @RequestMapping("/api/metodos-pago")
 @RequiredArgsConstructor
@@ -20,17 +22,26 @@ public class MetodoPagoController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public MetodoPagoResponse crear(@Valid @RequestBody MetodoPagoRequest request) {
-        return service.crear(request);
+    public MetodoPagoResponse crear(@Valid @RequestBody MetodoPagoRequest request, JwtAuthenticationToken token) {
+        return service.crear(request, usuario(token));
     }
 
     @GetMapping
-    public List<MetodoPagoResponse> listar() {
-        return service.listar();
+    public List<MetodoPagoResponse> listar(JwtAuthenticationToken token) {
+        return service.listar(usuario(token), esAdmin(token));
     }
 
     @GetMapping("/usuario/{usuarioId}")
-    public List<MetodoPagoResponse> listarPorUsuario(@PathVariable UUID usuarioId) {
-        return service.listarPorUsuario(usuarioId);
+    public List<MetodoPagoResponse> listarPorUsuario(@PathVariable UUID usuarioId, JwtAuthenticationToken token) {
+        return service.listarPorUsuario(usuarioId, usuario(token), esAdmin(token));
+    }
+
+    private static UUID usuario(JwtAuthenticationToken token) {
+        return UUID.fromString(token.getToken().getSubject());
+    }
+
+    private static boolean esAdmin(JwtAuthenticationToken token) {
+        return token.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMINISTRADOR".equals(a.getAuthority()));
     }
 }
