@@ -1,0 +1,32 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: recargas-service
+  # Carga ./.env (relativo al directorio donde se ejecuta la app) como properties.
+  config:
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:recargas-service/.env[.properties]
+  datasource:
+    url: jdbc:postgresql://${DB_HOST}:${DB_PORT:5432}/${DB_NAME}?sslmode=require
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      # El esquema se crea con db/init.sql; Hibernate solo lo verifica.
+      ddl-auto: validate
+    show-sql: true
+    open-in-view: false
+  cloud:
+    openfeign:
+      client:
+        config:
+          tarjetas-service:
+            connectTimeout: 3000
+            readTimeout: 10000
+
+tarjetas-service:
+  url: ${TARJETAS_SERVICE_URL:http://localhost:8082}
