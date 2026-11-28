@@ -1,0 +1,47 @@
+server:
+  port: ${SERVER_PORT:8086}
+
+spring:
+  application:
+    name: beneficios-service
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5435/beneficios_db}
+    username: ${DB_USER:postgres}
+    password: ${DB_PASSWORD:postgres}
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+
+jwt:
+  secret: ${JWT_SECRET}
+
+tarjetas:
+  url: ${TARJETAS_URL:http://localhost:8083}
+  validar: ${TARJETAS_VALIDAR:true}
+
+documentos:
+  ruta: ${DOCUMENTOS_RUTA:./documentos}
+
+beneficios:
+  zona-horaria: America/Panama
+  vencimiento-cron: ${VENCIMIENTO_CRON:0 5 0 * * *}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus

@@ -1,0 +1,47 @@
+# usa el RabbitMQ del compose de auth-service, hay que levantar ese primero
+services:
+  postgres:
+    image: postgres:17
+    container_name: beneficios-postgres
+    environment:
+      POSTGRES_DB: beneficios_db
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+    ports:
+      - "5435:5432"
+    volumes:
+      - beneficios_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d beneficios_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  beneficios-service:
+    build: .
+    container_name: beneficios-service
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/beneficios_db
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      RABBITMQ_HOST: host.docker.internal
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      JWT_SECRET: ${JWT_SECRET:-secreto-solo-para-desarrollo-local-0123456789}
+      DOCUMENTOS_RUTA: /app/documentos
+      # tarjetas-service todavia no tiene el endpoint para validar, por eso va apagado
+      TARJETAS_VALIDAR: ${TARJETAS_VALIDAR:-false}
+      TARJETAS_URL: ${TARJETAS_URL:-http://host.docker.internal:8083}
+    ports:
+      - "8086:8086"
+    volumes:
+      - beneficios_documentos:/app/documentos
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  beneficios_pgdata:
+  beneficios_documentos:
