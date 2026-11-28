@@ -6,7 +6,7 @@ Este documento describe **lo que hace el código hoy**. Lo acordado que todavía
 
 ## 1. Convenciones
 
-- Puerto actual: `8083` (el acordado es `8084`, ver sección 7).
+
 - JSON, UTF-8, nombres en `camelCase`. Identificadores: UUID.
 - Fechas: ISO-8601 **sin zona horaria** (`2026-11-15T12:30:00.123`).
 

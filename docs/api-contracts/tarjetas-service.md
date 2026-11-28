@@ -6,7 +6,6 @@ Este documento describe **lo que hace el código hoy**. Lo acordado que todavía
 
 ## 1. Convenciones
 
-- Puerto actual: `8082` (el acordado es `8083`, ver sección 7).
 - JSON, UTF-8, nombres en `camelCase`. Identificadores: UUID.
 - Importes: números decimales. El servicio los redondea a 2 decimales (mitad hacia arriba).
 

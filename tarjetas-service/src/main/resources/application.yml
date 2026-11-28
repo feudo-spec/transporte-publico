@@ -1,11 +1,10 @@
 server:
-  port: 8082
+  port: ${SERVER_PORT:8083}
 
 spring:
   application:
     name: tarjetas-service
-  # Carga ./.env (relativo al directorio donde se ejecuta la app) como properties.
-  # "optional:" evita fallar si no existe (p. ej. en producción con variables reales del SO).
+
   config:
     import:
       - optional:file:.env[.properties]
@@ -32,9 +31,7 @@ spring:
         dialect: org.hibernate.dialect.PostgreSQLDialect
 
 jwt:
-  # El mismo secreto con el que firma auth-service (mínimo 32 caracteres).
   secret: ${JWT_SECRET}
 
 internal:
-  # Clave que debe enviar recargas-service en X-Internal-Key (mínimo 16 caracteres).
   api-key: ${INTERNAL_API_KEY}
