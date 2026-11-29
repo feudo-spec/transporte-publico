@@ -139,7 +139,7 @@ Response **200**: recargas del usuario, de la más reciente a la más antigua. C
 
 ## 5. Comunicación con tarjetas-service
 
-Mediante OpenFeign, a `TARJETAS_SERVICE_URL` (por defecto `http://localhost:8082`).
+Mediante OpenFeign, a `TARJETAS_SERVICE_URL` (por defecto `http://localhost:8083`).
 
 ```
 POST /internal/tarjetas/acreditar

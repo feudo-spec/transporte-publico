@@ -30,7 +30,7 @@ spring:
                 - ${internal.api-key}
 
 tarjetas-service:
-  url: ${TARJETAS_SERVICE_URL:http://localhost:8082}
+  url: ${TARJETAS_SERVICE_URL:http://localhost:8083}
 
 jwt:
   secret: ${JWT_SECRET}
