@@ -37,6 +37,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -67,6 +68,9 @@ class SeguridadTest {
         when(repository.findByNumeroTarjeta("100")).thenReturn(Optional.of(tarjeta));
         when(repository.findByUsuarioId(ANA)).thenReturn(List.of(tarjeta));
         when(repository.save(any(Tarjeta.class))).thenAnswer(i -> i.getArgument(0));
+        when(repository.saveAndFlush(any(Tarjeta.class))).thenAnswer(i -> i.getArgument(0));
+        tarjeta.setIdTarjeta(42L);
+        when(repository.findByIdTarjeta(42L)).thenReturn(Optional.of(tarjeta));
     }
 
     @Test
@@ -95,7 +99,7 @@ class SeguridadTest {
                 .andExpect(status().isCreated());
 
         ArgumentCaptor<Tarjeta> guardada = ArgumentCaptor.forClass(Tarjeta.class);
-        verify(repository).save(guardada.capture());
+        verify(repository).saveAndFlush(guardada.capture());
         assertEquals(ANA, guardada.getValue().getUsuarioId());
         assertEquals(new BigDecimal("0.00"), guardada.getValue().getSaldo());
         assertEquals(new BigDecimal("0.00"), guardada.getValue().getPorcentajeDescuento());
@@ -127,6 +131,20 @@ class SeguridadTest {
     }
 
     @Test
+    void validacionPorIdTarjetaParaBeneficios() throws Exception {
+        mvc.perform(get("/api/tarjetas/42").header("Authorization", bearer(ANA, "USUARIO")))
+                .andExpect(status().isOk())
+                .andExpect(content().json(
+                        "{\"idTarjeta\":42,\"idUsuario\":\"" + ANA + "\",\"estado\":\"ACTIVA\"}", true));
+        mvc.perform(get("/api/tarjetas/42").header("Authorization", bearer(UUID.randomUUID(), "USUARIO")))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/tarjetas/99").header("Authorization", bearer(ANA, "USUARIO")))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/tarjetas/abc").header("Authorization", bearer(ANA, "USUARIO")))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void soloElValidadorRegistraUsos() throws Exception {
         for (String rol : List.of("USUARIO", "ADMINISTRADOR")) {
             mvc.perform(post("/api/tarjetas/100/usos").header("Authorization", bearer(ANA, rol))
@@ -141,6 +159,21 @@ class SeguridadTest {
                 .andExpect(status().isOk());
         mvc.perform(get("/api/tarjetas").header("Authorization", validador))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void elDuenoDeLaTarjetaSoloSeConsultaConLaClaveInterna() throws Exception {
+        String ruta = "/internal/tarjetas/" + TARJETA;
+
+        mvc.perform(get(ruta)).andExpect(status().isUnauthorized());
+        mvc.perform(get(ruta).header("Authorization", bearer(ANA, "ADMINISTRADOR")))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(ruta).header("X-Internal-Key", CLAVE_INTERNA))
+                .andExpect(status().isOk())
+                .andExpect(content().json("{\"tarjetaId\":\"" + TARJETA + "\",\"idUsuario\":\"" + ANA
+                        + "\",\"estado\":\"ACTIVA\"}", true));
+        mvc.perform(get("/internal/tarjetas/" + UUID.randomUUID()).header("X-Internal-Key", CLAVE_INTERNA))
+                .andExpect(status().isNotFound());
     }
 
     @Test

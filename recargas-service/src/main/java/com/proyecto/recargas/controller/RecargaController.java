@@ -23,7 +23,7 @@ public class RecargaController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public RecargaResponse recargar(@Valid @RequestBody RecargaRequest request, JwtAuthenticationToken token) {
-        return service.recargar(request, usuario(token));
+        return service.recargar(request, usuario(token), "Bearer " + token.getToken().getTokenValue());
     }
 
     @GetMapping

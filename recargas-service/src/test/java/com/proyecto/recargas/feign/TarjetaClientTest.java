@@ -55,7 +55,7 @@ class TarjetaClientTest {
 
     @Test
     void llamaALaRutaInternaConLaClave() {
-        client.acreditar(new AcreditarRequest(UUID.randomUUID(), new BigDecimal("5.00")));
+        client.acreditar(new AcreditarRequest(UUID.randomUUID(), new BigDecimal("5.00"), "REC-1"));
 
         assertEquals("/internal/tarjetas/acreditar", RUTA.get());
         assertEquals("clave-interna-de-pruebas", CLAVE.get());

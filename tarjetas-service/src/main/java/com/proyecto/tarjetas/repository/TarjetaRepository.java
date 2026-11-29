@@ -11,6 +11,8 @@ public interface TarjetaRepository extends JpaRepository<Tarjeta, UUID> {
 
     Optional<Tarjeta> findByNumeroTarjeta(String numeroTarjeta);
 
+    Optional<Tarjeta> findByIdTarjeta(Long idTarjeta);
+
     List<Tarjeta> findByUsuarioId(UUID usuarioId);
 
     boolean existsByNumeroTarjeta(String numeroTarjeta);

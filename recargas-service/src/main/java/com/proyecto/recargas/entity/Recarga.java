@@ -27,6 +27,10 @@ public class Recarga {
     @Column(name = "usuario_id", nullable = false)
     private UUID usuarioId;
 
+    /** Dueño de la tarjeta recargada (puede no ser quien paga). Base del límite familiar. */
+    @Column(name = "usuario_destino_id")
+    private UUID usuarioDestinoId;
+
     @Column(name = "metodo_pago_id", nullable = false)
     private UUID metodoPagoId;
 

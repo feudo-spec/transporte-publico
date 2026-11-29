@@ -10,6 +10,7 @@ import java.util.UUID;
 @Builder
 public class TarjetaResponse {
     private UUID id;
+    private Long idTarjeta;
     private String numeroTarjeta;
     private UUID usuarioId;
     private BigDecimal saldo;

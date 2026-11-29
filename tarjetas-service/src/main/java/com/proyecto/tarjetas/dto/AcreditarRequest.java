@@ -2,6 +2,7 @@ package com.proyecto.tarjetas.dto;
 
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 import java.math.BigDecimal;
@@ -16,4 +17,7 @@ public class AcreditarRequest {
     @NotNull
     @DecimalMin("0.01")
     private BigDecimal monto;
+
+    @Size(max = 100)
+    private String referencia;
 }

@@ -27,6 +27,19 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.UNPROCESSABLE_ENTITY, e.getMessage());
     }
 
+    @ExceptionHandler(LimiteMensualException.class)
+    public ResponseEntity<Map<String, Object>> limiteMensual(LimiteMensualException e) {
+        ResponseEntity<Map<String, Object>> respuesta = build(HttpStatus.UNPROCESSABLE_ENTITY, e.getMessage());
+        respuesta.getBody().put("codigo", "LIMITE_MENSUAL");
+        return respuesta;
+    }
+
+    @ExceptionHandler(ServicioNoDisponibleException.class)
+    public ResponseEntity<Map<String, Object>> noDisponible(ServicioNoDisponibleException e) {
+        log.error(e.getMessage(), e);
+        return build(HttpStatus.BAD_GATEWAY, e.getMessage());
+    }
+
     /** Errores de tarjetas-service: 404/409/422 se propagan; el resto es un fallo del servicio remoto. */
     @ExceptionHandler(FeignException.class)
     public ResponseEntity<Map<String, Object>> tarjetas(FeignException e) {

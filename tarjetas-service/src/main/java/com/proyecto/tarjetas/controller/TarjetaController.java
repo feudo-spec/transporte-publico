@@ -30,7 +30,14 @@ public class TarjetaController {
         return service.listar(usuario(token), esAdmin(token));
     }
 
-    @GetMapping("/{id}")
+    /** idTarjeta numérico: validación que usa beneficios-service. */
+    @GetMapping("/{idTarjeta:\\d+}")
+    public TarjetaValidacionResponse validar(@PathVariable Long idTarjeta, JwtAuthenticationToken token) {
+        return service.validar(idTarjeta, usuario(token), esAdmin(token));
+    }
+
+    /** Cualquier valor no numérico: detalle por UUID. */
+    @GetMapping("/{id:.*\\D.*}")
     public TarjetaResponse obtener(@PathVariable UUID id, JwtAuthenticationToken token) {
         return service.obtenerPorId(id, usuario(token), esAdmin(token));
     }

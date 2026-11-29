@@ -17,13 +17,13 @@ public class SaldoEventPublisher {
     private final RabbitTemplate rabbitTemplate;
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    public void publicar(SaldoActualizadoEvent event) {
+    public void publicar(SaldoActualizadoDatos datos) {
         try {
-            rabbitTemplate.convertAndSend(
-                    RabbitConfig.EXCHANGE, RabbitConfig.RK_SALDO_ACTUALIZADO, event);
+            rabbitTemplate.convertAndSend(RabbitConfig.EXCHANGE, RabbitConfig.RK_SALDO_ACTUALIZADO,
+                    EventEnvelope.nuevo("SaldoActualizado", datos));
         } catch (Exception e) {
-            // El saldo ya está confirmado en BD; no se debe fallar la operación por el broker.
-            log.error("No se pudo publicar SaldoActualizado de tarjeta {}", event.numeroTarjeta(), e);
+            
+            log.error("No se pudo publicar SaldoActualizado de tarjeta {}", datos.idTarjeta(), e);
         }
     }
 }

@@ -102,9 +102,19 @@ Proceso:
 
 1. Verifica que el método exista, sea del usuario y esté activo.
 2. **Pago simulado:** se aprueba automáticamente.
-3. Genera la referencia `REC-<milisegundos>`.
-4. Acredita el saldo en tarjetas-service (sección 5).
-5. Guarda la recarga con estado `APROBADA`.
+3. Consulta en tarjetas-service quién es el dueño de la tarjeta (sección 5).
+4. Consulta en familia-service si el dueño es un dependiente con límite.
+5. Si lo es, comprueba el límite mensual.
+6. Genera la referencia `REC-<milisegundos>`.
+7. Acredita el saldo en tarjetas-service.
+8. Guarda la recarga con estado `APROBADA` y el dueño de la tarjeta (`usuario_destino_id`).
+
+### Límite mensual familiar
+
+- Depende del **dueño de la tarjeta**, no de quien paga: cuentan las recargas del titular y las del propio dependiente, a cualquiera de sus tarjetas.
+- Se rechaza si lo acumulado en el mes más la nueva recarga **supera** el límite; igualarlo está permitido.
+- El mes empieza el día 1 en hora de Panamá. Solo suman las recargas `APROBADA` guardadas con `usuario_destino_id`: las anteriores a este cambio no cuentan.
+- El bloqueo contra recargas simultáneas es en memoria: solo protege el límite con una instancia del servicio.
 
 Limitaciones actuales:
 
@@ -120,7 +130,8 @@ Limitaciones actuales:
 | 404 | Método de pago o tarjeta inexistente |
 | 409 | La tarjeta se modificó al mismo tiempo; reintentar |
 | 422 | Método ajeno o inactivo, o tarjetas-service rechazó la acreditación |
-| 502 | No se pudo confirmar la acreditación (servicio caído, tiempo agotado o clave interna incorrecta) |
+| 422 `LIMITE_MENSUAL` | Supera el límite familiar del mes; no se acredita |
+| 502 | No se pudo consultar la tarjeta o el límite familiar (no se acredita), o no se pudo confirmar la acreditación (servicio caído, tiempo agotado o clave interna incorrecta) |
 | 500 | Error al guardar; el saldo puede haber quedado acreditado |
 
 ### GET /api/recargas
@@ -137,20 +148,42 @@ Response **200**: la recarga. Códigos: 200, 400, 401, 403 (es de otro usuario),
 
 Response **200**: recargas del usuario, de la más reciente a la más antigua. Códigos: 200, 400, 401, 403.
 
-## 5. Comunicación con tarjetas-service
+## 5. Comunicación con otros servicios
+
+### tarjetas-service
 
 Mediante OpenFeign, a `TARJETAS_SERVICE_URL` (por defecto `http://localhost:8083`).
+
+```
+GET /internal/tarjetas/{id}
+X-Internal-Key: <INTERNAL_API_KEY>
+
+-> { "tarjetaId": "uuid", "idUsuario": "uuid", "estado": "ACTIVA" }
+```
 
 ```
 POST /internal/tarjetas/acreditar
 X-Internal-Key: <INTERNAL_API_KEY>
 
-{ "tarjetaId": "uuid", "monto": 5.00 }
+{ "tarjetaId": "uuid", "monto": 5.00, "referencia": "REC-1763209800123" }
 ```
 
 No se reenvía el token del usuario. `INTERNAL_API_KEY` (mínimo 16 caracteres) debe ser igual en los dos servicios. Tiempos de espera: 3 s para conectar y 10 s para leer. Contrato completo en [tarjetas-service.md](tarjetas-service.md).
 
-Este servicio no publica ni consume eventos de RabbitMQ.
+Este servicio no publica ni consume eventos de RabbitMQ. La `referencia` que envía viaja como `idReferencia` en `SaldoActualizado`, que publica tarjetas-service en el exchange `transporte.eventos` con routing key `saldo.actualizado` (ver [eventos.md](eventos.md)).
+
+### familia-service
+
+Mediante OpenFeign, a `FAMILIA_SERVICE_URL` (por defecto `http://localhost:8087`), **reenviando el token** del usuario. Tiempos de espera: 3 s para conectar y 5 s para leer. Contrato en [familia-service.md](familia-service.md).
+
+```
+GET /internal/familia/miembros/{usuarioId}
+Authorization: Bearer <accessToken>
+
+-> { "esDependiente": true, "familiaId": 1, "limiteMensualRecarga": 30.00 }
+```
+
+Si familia-service no responde, la recarga se rechaza con 502.
 
 ## 6. Errores
 
@@ -167,7 +200,7 @@ Este servicio no publica ni consume eventos de RabbitMQ.
 
 `codigo`: `NO_AUTENTICADO` (401) o `ACCESO_DENEGADO` (403).
 
-400 de validación, 404, 409, 422 y 502 usan todavía otro formato:
+400 de validación, 404, 409, 422 y 502 usan todavía otro formato. El rechazo por límite agrega `"codigo": "LIMITE_MENSUAL"`:
 
 ```json
 { "timestamp": "2026-11-15T12:30:00.123", "status": 422, "error": "El método de pago está inactivo" }
@@ -180,7 +213,6 @@ Este servicio no publica ni consume eventos de RabbitMQ.
 | Idempotencia | No existe | Recarga idempotente |
 | Outbox | No existe | Tabla `OUTBOX_EVENTO` con `clave_idempotencia` |
 | Pasarela de pago | Aprobación automática | Pasarela sandbox: la recarga se aplica solo si aprueba |
-| Familia | No se consulta | Respetar el límite mensual de familia-service |
 | Identificadores | UUID | `BIGSERIAL` en método de pago y recarga |
 | Método de pago | `referencia` | `ultimos_4` y `token_pasarela` |
 | Recarga | `referenciaPago`, `fechaRecarga` | `referencia_pasarela`, `fecha_solicitud`, `fecha_confirmacion` |

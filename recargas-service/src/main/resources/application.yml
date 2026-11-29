@@ -28,9 +28,15 @@ spring:
             defaultRequestHeaders:
               X-Internal-Key:
                 - ${internal.api-key}
+          familia-service:
+            connectTimeout: 3000
+            readTimeout: 5000
 
 tarjetas-service:
   url: ${TARJETAS_SERVICE_URL:http://localhost:8083}
+
+familia-service:
+  url: ${FAMILIA_SERVICE_URL:http://localhost:8087}
 
 jwt:
   secret: ${JWT_SECRET}

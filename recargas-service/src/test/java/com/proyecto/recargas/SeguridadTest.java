@@ -7,6 +7,7 @@ import com.proyecto.recargas.controller.MetodoPagoController;
 import com.proyecto.recargas.controller.RecargaController;
 import com.proyecto.recargas.entity.MetodoPago;
 import com.proyecto.recargas.entity.Recarga;
+import com.proyecto.recargas.feign.FamiliaClient;
 import com.proyecto.recargas.feign.TarjetaClient;
 import com.proyecto.recargas.repository.MetodoPagoRepository;
 import com.proyecto.recargas.repository.RecargaRepository;
@@ -67,6 +68,9 @@ class SeguridadTest {
 
     @MockBean
     private TarjetaClient tarjetas;
+
+    @MockBean
+    private FamiliaClient familias;
 
     @Test
     void sinTokenOConOtroEmisorDevuelve401() throws Exception {

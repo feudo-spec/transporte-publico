@@ -11,4 +11,5 @@ import java.util.UUID;
 public class AcreditarRequest {
     private UUID tarjetaId;
     private BigDecimal monto;
+    private String referencia;
 }

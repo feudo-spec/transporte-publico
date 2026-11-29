@@ -6,7 +6,7 @@ Este documento describe **lo que hace el código hoy**. Lo acordado que todavía
 
 ## 1. Convenciones
 
-- JSON, UTF-8, nombres en `camelCase`. Identificadores: UUID.
+- JSON, UTF-8, nombres en `camelCase`. Identificadores: UUID. Además, cada tarjeta tiene un `idTarjeta` numérico que usan los eventos y beneficios-service.
 - Importes: números decimales. El servicio los redondea a 2 decimales (mitad hacia arriba).
 
 ## 2. Autenticación y roles
@@ -22,8 +22,10 @@ Cabecera `Authorization: Bearer <accessToken>`. El token lo emite auth-service (
 | `POST /api/tarjetas` | `USUARIO` o `ADMINISTRADOR` |
 | `GET /api/tarjetas` | `USUARIO` (solo las suyas) o `ADMINISTRADOR` (todas) |
 | `GET /api/tarjetas/{id}` | Dueño o `ADMINISTRADOR` |
+| `GET /api/tarjetas/{idTarjeta}` | Dueño o `ADMINISTRADOR` |
 | `GET /api/tarjetas/{id}/saldo` | Dueño o `ADMINISTRADOR` |
 | `POST /api/tarjetas/{numero}/usos` | Solo `VALIDADOR` |
+| `GET /internal/tarjetas/{id}` | Cabecera `X-Internal-Key` (sin JWT) |
 | `POST /internal/tarjetas/acreditar` | Cabecera `X-Internal-Key` (sin JWT) |
 
 Rutas sin token: `/swagger-ui.html`, `/swagger-ui/**` y `/v3/api-docs/**`.
@@ -33,6 +35,7 @@ Rutas sin token: `/swagger-ui.html`, `/swagger-ui/**` y `/v3/api-docs/**`.
 ```json
 {
   "id": "10000000-0000-4000-8000-000000000001",
+  "idTarjeta": 42,
   "numeroTarjeta": "3849561294731028",
   "usuarioId": "00000000-0000-4000-8000-000000000001",
   "saldo": 45.50,
@@ -44,6 +47,8 @@ Rutas sin token: `/swagger-ui.html`, `/swagger-ui/**` y `/v3/api-docs/**`.
 
 - Solo las tarjetas con `estado = "ACTIVA"` admiten acreditaciones y usos.
 - `version` controla las modificaciones concurrentes.
+- `idTarjeta` lo asigna la base de datos.
+- `estado` pasa a `BLOQUEADA` al recibir `UsuarioDesactivado`.
 
 ## 4. Endpoints
 
@@ -68,9 +73,20 @@ Códigos: 200, 401, 403.
 
 ### GET /api/tarjetas/{id}
 
-`{id}` es el UUID de la tarjeta. Response **200**: la tarjeta.
+`{id}` es el UUID de la tarjeta (cualquier valor no numérico entra por esta ruta). Response **200**: la tarjeta.
 
 Códigos: 200, 400 (`{id}` no es un UUID), 401, 403 (la tarjeta es de otro usuario), 404.
+
+### GET /api/tarjetas/{idTarjeta}
+
+Validación que usa beneficios-service, reenviando el token del usuario. `{idTarjeta}` es numérico.
+
+```json
+// Response 200
+{ "idTarjeta": 42, "idUsuario": "00000000-0000-4000-8000-000000000001", "estado": "ACTIVA" }
+```
+
+Códigos: 200, 401, 403 (la tarjeta es de otro usuario), 404.
 
 ### GET /api/tarjetas/{id}/saldo
 
@@ -86,8 +102,8 @@ Códigos: 200, 400, 401, 403, 404.
 Cobra un pasaje. `{numero}` es el número de tarjeta. Lo usa el simulador de validadores con un token `client_credentials`.
 
 ```json
-// Request: tarifa completa, mínimo 0.01
-{ "monto": 0.35 }
+// Request: monto es la tarifa completa, mínimo 0.01. sistema y estacionRuta son opcionales
+{ "monto": 0.35, "sistema": "METRO", "estacionRuta": "Albrook" }
 // Response 200 (tarjeta con 30 % de descuento)
 {
   "numeroTarjeta": "3849561294731028",
@@ -98,9 +114,30 @@ Cobra un pasaje. `{numero}` es el número de tarjeta. Lo usa el simulador de val
 }
 ```
 
+`sistema`: `METRO` o `METROBUS`. `estacionRuta`: hasta 100 caracteres.
+
 Efecto: descuenta el saldo y publica `SaldoActualizado` (ver [eventos.md](eventos.md)). **No es idempotente:** repetir la petición cobra otra vez.
 
 Códigos: 200, 400, 401, 403, 404, 409 (modificación concurrente, reintentar), 422 (saldo insuficiente o tarjeta no activa).
+
+### GET /internal/tarjetas/{id}
+
+Lo llama recargas-service antes de acreditar, para saber quién es el dueño de la tarjeta. `{id}` es el UUID.
+
+```
+X-Internal-Key: <INTERNAL_API_KEY>
+```
+
+```json
+// Response 200
+{
+  "tarjetaId": "10000000-0000-4000-8000-000000000001",
+  "idUsuario": "00000000-0000-4000-8000-000000000001",
+  "estado": "ACTIVA"
+}
+```
+
+Códigos: 200, 400, 401 (sin clave o incorrecta y sin token), 403 (token válido pero sin la clave), 404.
 
 ### POST /internal/tarjetas/acreditar
 
@@ -111,8 +148,8 @@ X-Internal-Key: <INTERNAL_API_KEY>
 ```
 
 ```json
-// Request: monto mínimo 0.01
-{ "tarjetaId": "10000000-0000-4000-8000-000000000001", "monto": 5.00 }
+// Request: monto mínimo 0.01. referencia es opcional (hasta 100)
+{ "tarjetaId": "10000000-0000-4000-8000-000000000001", "monto": 5.00, "referencia": "REC-1763209800123" }
 // Response 200
 {
   "tarjetaId": "10000000-0000-4000-8000-000000000001",
@@ -153,23 +190,19 @@ Un JSON mal formado o un UUID inválido devuelven el error 400 estándar de Spri
 
 ## 6. Eventos
 
-Detalle en [eventos.md](eventos.md).
+Exchange `transporte.eventos` (`topic`, durable) y sobre común. Detalle y `datos` en [eventos.md](eventos.md).
 
-| Evento | Dirección | Routing key actual |
-|---|---|---|
-| `SaldoActualizado` | Publica | `tarjeta.saldo-actualizado` |
-| `BeneficioAprobado` | Consume | `beneficio.aprobado` |
-| `BeneficioVencido` | Consume | `beneficio.vencido` |
+| Evento | Dirección | Routing key | Efecto |
+|---|---|---|---|
+| `SaldoActualizado` | Publica | `saldo.actualizado` | Informa cada recarga y pasaje |
+| `BeneficioAprobado` | Consume | `beneficio.aprobado` | Aplica el descuento a la tarjeta `idTarjeta` |
+| `BeneficioVencido` | Consume | `beneficio.vencido` | Quita el descuento de la tarjeta `idTarjeta` |
+| `UsuarioDesactivado` | Consume | `usuario.desactivado` | Bloquea las tarjetas del usuario |
 
 ## 7. Pendiente (acordado, todavía no implementado)
 
 | Tema | Hoy | Acordado |
 |---|---|---|
-| Consulta de beneficios-service | `GET /api/tarjetas/{id}` con UUID; responde `id` y `usuarioId` | `GET /api/tarjetas/{idTarjeta}` → `{ "idTarjeta": 42, "idUsuario": "uuid", "estado": "ACTIVA" }`, 404 si no existe. Un `idTarjeta` numérico recibe hoy 400 |
-| Identificadores y fechas | UUID, sin fechas | `BIGSERIAL`, `fecha_emision` y `fecha_vencimiento` |
-| `SaldoActualizado` | Formato propio | Sobre común y routing key `saldo.actualizado`, con datos del pasaje |
-| Exchange | `transporte.events` | `transporte.eventos` |
-| `UsuarioDesactivado` | No se consume | Bloquear las tarjetas del usuario |
-| Beneficios | Por usuario | Por tarjeta (`idTarjeta`) |
+| Identificadores y fechas | Llave primaria UUID más `idTarjeta` numérico, sin fechas | `BIGSERIAL` como llave, `fecha_emision` y `fecha_vencimiento` |
 | Familia | No se consulta | Consultar a familia-service si el usuario es titular |
 | Puerto | `8082` | `8083` |

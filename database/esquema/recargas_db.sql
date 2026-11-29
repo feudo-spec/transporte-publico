@@ -13,6 +13,7 @@ CREATE TABLE recargas (
     id              UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
     tarjeta_id      UUID          NOT NULL,  -- ref. lógica a tarjetas_db.tarjetas
     usuario_id      UUID          NOT NULL,  -- quien paga (puede ser el titular familiar)
+    usuario_destino_id UUID,                  -- dueño de la tarjeta recargada (límite familiar)
     metodo_pago_id  UUID          NOT NULL REFERENCES metodos_pago (id),
     monto           NUMERIC(10,2) NOT NULL CHECK (monto > 0),
     estado          VARCHAR(20)   NOT NULL DEFAULT 'APROBADA' CHECK (estado IN ('APROBADA', 'RECHAZADA')),
@@ -23,3 +24,4 @@ CREATE TABLE recargas (
 CREATE INDEX idx_metodos_pago_usuario ON metodos_pago (usuario_id);
 CREATE INDEX idx_recargas_usuario ON recargas (usuario_id, fecha_recarga DESC);
 CREATE INDEX idx_recargas_tarjeta ON recargas (tarjeta_id, fecha_recarga);
+CREATE INDEX idx_recargas_destino ON recargas (usuario_destino_id, fecha_recarga);

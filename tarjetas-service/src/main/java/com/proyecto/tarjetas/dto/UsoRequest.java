@@ -2,6 +2,8 @@ package com.proyecto.tarjetas.dto;
 
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 import java.math.BigDecimal;
@@ -13,4 +15,10 @@ public class UsoRequest {
     @NotNull
     @DecimalMin("0.01")
     private BigDecimal monto;
+
+    @Pattern(regexp = "METRO|METROBUS", message = "debe ser METRO o METROBUS")
+    private String sistema;
+
+    @Size(max = 100)
+    private String estacionRuta;
 }

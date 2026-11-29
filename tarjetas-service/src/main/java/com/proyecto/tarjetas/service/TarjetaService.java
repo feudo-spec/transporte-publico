@@ -2,7 +2,8 @@ package com.proyecto.tarjetas.service;
 
 import com.proyecto.tarjetas.dto.*;
 import com.proyecto.tarjetas.entity.Tarjeta;
-import com.proyecto.tarjetas.event.SaldoActualizadoEvent;
+import com.proyecto.tarjetas.event.SaldoActualizadoDatos;
+import com.proyecto.tarjetas.event.SaldoEventMapper;
 import com.proyecto.tarjetas.exception.OperacionInvalidaException;
 import com.proyecto.tarjetas.exception.SaldoInsuficienteException;
 import com.proyecto.tarjetas.exception.TarjetaNoEncontradaException;
@@ -15,7 +16,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -24,6 +24,7 @@ import java.util.UUID;
 public class TarjetaService {
 
     private static final String ACTIVA = "ACTIVA";
+    private static final String BLOQUEADA = "BLOQUEADA";
     private static final BigDecimal CIEN = BigDecimal.valueOf(100);
 
     private final TarjetaRepository repository;
@@ -42,7 +43,8 @@ public class TarjetaService {
                 .estado(ACTIVA)
                 .porcentajeDescuento(scale(BigDecimal.ZERO))
                 .build();
-        return toResponse(repository.save(tarjeta));
+        
+        return toResponse(repository.saveAndFlush(tarjeta));
     }
 
     @Transactional(readOnly = true)
@@ -54,6 +56,19 @@ public class TarjetaService {
     @Transactional(readOnly = true)
     public TarjetaResponse obtenerPorId(UUID id, UUID usuarioId, boolean admin) {
         return toResponse(buscarVisible(id, usuarioId, admin));
+    }
+
+    
+    @Transactional(readOnly = true)
+    public TarjetaValidacionResponse validar(Long idTarjeta, UUID usuarioId, boolean admin) {
+        Tarjeta t = verificarDueno(buscarPorIdTarjeta(idTarjeta), usuarioId, admin);
+        return new TarjetaValidacionResponse(t.getIdTarjeta(), t.getUsuarioId(), t.getEstado());
+    }
+
+    @Transactional(readOnly = true)
+    public TarjetaDuenoResponse consultarDueno(UUID id) {
+        Tarjeta t = buscarPorId(id);
+        return new TarjetaDuenoResponse(t.getId(), t.getUsuarioId(), t.getEstado());
     }
 
     @Transactional(readOnly = true)
@@ -70,7 +85,7 @@ public class TarjetaService {
         BigDecimal monto = scale(request.getMonto());
         t.setSaldo(anterior.add(monto));
         repository.save(t);
-        publicarSaldo(t, anterior, monto, "ACREDITACION");
+        eventPublisher.publishEvent(SaldoEventMapper.recarga(t, anterior, monto, request.getReferencia()));
         return new AcreditarResponse(t.getId(), anterior, monto, t.getSaldo());
     }
 
@@ -91,32 +106,37 @@ public class TarjetaService {
         BigDecimal anterior = t.getSaldo();
         t.setSaldo(anterior.subtract(aDebitar));
         repository.save(t);
-        publicarSaldo(t, anterior, aDebitar, "DEBITO");
+        eventPublisher.publishEvent(SaldoEventMapper.pasaje(t, anterior, new SaldoActualizadoDatos.Pasaje(
+                request.getSistema(), request.getEstacionRuta(), original, descuento, aDebitar)));
         return new UsoResponse(t.getNumeroTarjeta(), original, descuento, aDebitar, t.getSaldo());
     }
 
-    /** Invocado al consumir BeneficioAprobado. */
+    
     @Transactional
-    public void aplicarDescuento(UUID usuarioId, BigDecimal porcentaje) {
-        if (usuarioId == null || porcentaje == null
+    public void aplicarDescuento(Long idTarjeta, BigDecimal porcentaje) {
+        if (idTarjeta == null || porcentaje == null
                 || porcentaje.signum() < 0 || porcentaje.compareTo(CIEN) > 0) {
-            throw new OperacionInvalidaException("BeneficioAprobado inválido: usuario "
-                    + usuarioId + ", porcentaje " + porcentaje);
+            throw new OperacionInvalidaException("BeneficioAprobado inválido: tarjeta "
+                    + idTarjeta + ", porcentaje " + porcentaje);
         }
-        repository.findByUsuarioId(usuarioId)
-                .forEach(t -> t.setPorcentajeDescuento(scale(porcentaje)));
+        buscarPorIdTarjeta(idTarjeta).setPorcentajeDescuento(scale(porcentaje));
     }
 
-    /** Invocado al consumir BeneficioVencido. */
+    
     @Transactional
-    public void quitarDescuento(UUID usuarioId) {
-        repository.findByUsuarioId(usuarioId)
-                .forEach(t -> t.setPorcentajeDescuento(scale(BigDecimal.ZERO)));
+    public void quitarDescuento(Long idTarjeta) {
+        if (idTarjeta == null) {
+            throw new OperacionInvalidaException("BeneficioVencido sin idTarjeta");
+        }
+        buscarPorIdTarjeta(idTarjeta).setPorcentajeDescuento(scale(BigDecimal.ZERO));
     }
 
-    private void publicarSaldo(Tarjeta t, BigDecimal anterior, BigDecimal monto, String tipo) {
-        eventPublisher.publishEvent(new SaldoActualizadoEvent(t.getId(), t.getNumeroTarjeta(),
-                t.getUsuarioId(), anterior, t.getSaldo(), monto, tipo, LocalDateTime.now()));
+    
+    @Transactional
+    public void bloquearPorUsuario(UUID usuarioId) {
+        List<Tarjeta> tarjetas = repository.findByUsuarioId(usuarioId);
+        tarjetas.forEach(t -> t.setEstado(BLOQUEADA));
+        repository.saveAll(tarjetas);
     }
 
     private Tarjeta buscarPorId(UUID id) {
@@ -124,9 +144,18 @@ public class TarjetaService {
                 .orElseThrow(() -> new TarjetaNoEncontradaException("Tarjeta no encontrada: id " + id));
     }
 
-    /** Solo el dueño o un administrador pueden ver la tarjeta (403 para los demás). */
+    private Tarjeta buscarPorIdTarjeta(Long idTarjeta) {
+        return repository.findByIdTarjeta(idTarjeta)
+                .orElseThrow(() -> new TarjetaNoEncontradaException(
+                        "Tarjeta no encontrada: idTarjeta " + idTarjeta));
+    }
+
     private Tarjeta buscarVisible(UUID id, UUID usuarioId, boolean admin) {
-        Tarjeta t = buscarPorId(id);
+        return verificarDueno(buscarPorId(id), usuarioId, admin);
+    }
+
+    /** Solo el dueño o un administrador pueden ver la tarjeta (403 para los demás). */
+    private Tarjeta verificarDueno(Tarjeta t, UUID usuarioId, boolean admin) {
         if (!admin && !usuarioId.equals(t.getUsuarioId())) {
             throw new AccessDeniedException("La tarjeta no pertenece al usuario");
         }
@@ -151,6 +180,7 @@ public class TarjetaService {
     private TarjetaResponse toResponse(Tarjeta t) {
         return TarjetaResponse.builder()
                 .id(t.getId())
+                .idTarjeta(t.getIdTarjeta())
                 .numeroTarjeta(t.getNumeroTarjeta())
                 .usuarioId(t.getUsuarioId())
                 .saldo(t.getSaldo())

@@ -13,6 +13,7 @@ CREATE TABLE recargas (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     tarjeta_id UUID NOT NULL,
     usuario_id UUID NOT NULL,
+    usuario_destino_id UUID,
     metodo_pago_id UUID NOT NULL,
     monto NUMERIC(10,2) NOT NULL,
     estado VARCHAR(20) DEFAULT 'APROBADA',

@@ -1,0 +1,31 @@
+server:
+  port: ${SERVER_PORT:8087}
+
+spring:
+  application:
+    name: familia-service
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5436/familias_db}
+    username: ${DB_USER:postgres}
+    password: ${DB_PASSWORD:postgres}
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+  cloud:
+    openfeign:
+      client:
+        config:
+          usuarios-service:
+            connectTimeout: 3000
+            readTimeout: 5000
+
+usuarios-service:
+  url: ${USUARIOS_SERVICE_URL:http://localhost:8082}
+
+jwt:
+  # el mismo secreto que usa auth-service
+  secret: ${JWT_SECRET}

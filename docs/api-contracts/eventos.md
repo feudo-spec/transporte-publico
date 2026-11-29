@@ -1,17 +1,15 @@
 # Eventos RabbitMQ
 
-> **Atención:** tarjetas-service todavía **no** usa el formato acordado. Usa otro exchange, otra routing key para el saldo y no usa el sobre común, así que hoy **no se comunica** con auth, usuarios ni beneficios.
+Eventos de tarjetas-service. Este documento describe **lo que hace el código hoy**. recargas-service no publica ni consume eventos.
 
-## 1. Formato acordado
+## 1. Exchange y sobre común
 
 - Exchange: `transporte.eventos`, tipo `topic`, durable.
-- Los consumidores deben ser idempotentes: el mismo `eventId` puede llegar dos veces.
-
-### Sobre común
+- Mensajes JSON dentro del sobre común:
 
 ```json
 {
-  "eventId": "uuid",
+  "eventId": "7c1d2e3f-0000-4000-8000-000000000001",
   "tipo": "SaldoActualizado",
   "version": 1,
   "ocurridoEn": "2026-11-15T12:30:00Z",
@@ -19,32 +17,36 @@
 }
 ```
 
-### Eventos de tarjetas-service y recargas-service
+- El `eventId` permite descartar eventos repetidos: los consumidores deben ser idempotentes.
 
-| Evento | Routing key | Publica | Consume | Estado en tarjetas-service |
+## 2. Resumen
+
+| Evento | Routing key | Publica | Consume | Cola de tarjetas-service |
 |---|---|---|---|---|
-| `SaldoActualizado` | `saldo.actualizado` | tarjetas | transacciones | Pendiente |
-| `BeneficioAprobado` | `beneficio.aprobado` | beneficios | tarjetas | Pendiente |
-| `BeneficioVencido` | `beneficio.vencido` | beneficios | tarjetas | Pendiente |
-| `UsuarioDesactivado` | `usuario.desactivado` | usuarios | tarjetas y auth | Pendiente en tarjetas |
+| `SaldoActualizado` | `saldo.actualizado` | tarjetas | transacciones | — |
+| `BeneficioAprobado` | `beneficio.aprobado` | beneficios | tarjetas | `tarjetas.beneficio-aprobado` |
+| `BeneficioVencido` | `beneficio.vencido` | beneficios | tarjetas | `tarjetas.beneficio-vencido` |
+| `UsuarioDesactivado` | `usuario.desactivado` | usuarios | tarjetas y auth | `tarjetas.usuario-desactivado` |
 
-recargas-service no publica ni consume eventos.
+## 3. SaldoActualizado — publica tarjetas-service
 
-### SaldoActualizado — `datos` propuestos (pendiente)
+Se publica después de confirmar la transacción, en cada recarga y cada pasaje.
+
+`datos` de un pasaje (tarjeta con 30 % de descuento):
 
 ```json
 {
-  "idOperacion": "uuid",
+  "idOperacion": "90000000-0000-4000-8000-000000000001",
   "idTarjeta": 42,
-  "idUsuario": "uuid",
-  "tipo": "RECARGA | PASAJE",
-  "naturaleza": "CREDITO | DEBITO",
-  "monto": 0.85,
+  "idUsuario": "00000000-0000-4000-8000-000000000001",
+  "tipo": "PASAJE",
+  "naturaleza": "DEBITO",
+  "monto": 0.59,
   "saldoAnterior": 5.00,
-  "saldoResultante": 4.15,
-  "idReferencia": "REC-... o id del uso",
+  "saldoResultante": 4.41,
+  "idReferencia": "90000000-0000-4000-8000-000000000001",
   "pasaje": {
-    "sistema": "METRO | METROBUS",
+    "sistema": "METRO",
     "estacionRuta": "Albrook",
     "tarifaBase": 0.85,
     "descuentoAplicado": 0.26,
@@ -53,55 +55,72 @@ recargas-service no publica ni consume eventos.
 }
 ```
 
-Por confirmar: en esta propuesta `monto` y la diferencia de saldos son 0.85, pero `montoCobrado` es 0.59.
-
-### BeneficioAprobado, BeneficioVencido y UsuarioDesactivado
-
-Sus `datos` están definidos en [beneficios-service.md](beneficios-service.md) (sección 5) y [usuarios-service.md](usuarios-service.md) (sección 5). Los beneficios se aplican **por tarjeta** (`idTarjeta`).
-
-## 2. Implementación actual de tarjetas-service
-
-Exchange `transporte.events`, tipo `topic`, durable. Mensajes JSON **sin** sobre común ni `eventId`.
-
-### SaldoActualizado — publica
-
-Routing key `tarjeta.saldo-actualizado`. Se publica después de confirmar la transacción, en cada acreditación y cada uso.
+`datos` de una recarga:
 
 ```json
 {
-  "tarjetaId": "10000000-0000-4000-8000-000000000001",
-  "numeroTarjeta": "3849561294731028",
-  "usuarioId": "00000000-0000-4000-8000-000000000001",
-  "saldoAnterior": 5.00,
-  "saldoNuevo": 4.65,
-  "monto": 0.35,
-  "tipo": "DEBITO",
-  "fecha": [2026, 11, 15, 12, 30, 5]
+  "idOperacion": "90000000-0000-4000-8000-000000000002",
+  "idTarjeta": 42,
+  "idUsuario": "00000000-0000-4000-8000-000000000001",
+  "tipo": "RECARGA",
+  "naturaleza": "CREDITO",
+  "monto": 5.00,
+  "saldoAnterior": 4.41,
+  "saldoResultante": 9.41,
+  "idReferencia": "REC-1763209800123",
+  "pasaje": null
 }
 ```
 
-- `tipo`: `ACREDITACION` o `DEBITO`.
-- `fecha`: arreglo `[año, mes, día, hora, minuto, segundo, nanosegundos]`, sin zona horaria. Los ceros finales pueden omitirse.
-- Si RabbitMQ falla, el saldo queda confirmado, el error se registra en el log y **el evento se pierde**.
+| Campo | Regla |
+|---|---|
+| `idOperacion` | UUID nuevo por operación |
+| `idUsuario` | Dueño de la tarjeta |
+| `tipo` / `naturaleza` | `RECARGA` / `CREDITO` o `PASAJE` / `DEBITO` |
+| `monto` | Lo realmente aplicado al saldo (en un pasaje, igual a `montoCobrado`) |
+| `idReferencia` | Recarga: la referencia `REC-...` que envía recargas-service (si no llega, `idOperacion`). Pasaje: `idOperacion` |
+| `pasaje` | `null` en las recargas |
+| `pasaje.sistema`, `pasaje.estacionRuta` | `null` si el validador no los envía |
 
-### BeneficioAprobado — consume
+La propuesta original usaba `monto: 0.85` (la tarifa base) con un cobro de 0.59. Se publica el cobro para que `saldoAnterior - monto = saldoResultante`. **Por confirmar con transacciones-service.**
 
-Cola `tarjetas.beneficio-aprobado`, routing key `beneficio.aprobado`.
+Si RabbitMQ falla, el saldo queda confirmado, el error se registra en el log y **el evento se pierde** (no hay outbox).
+
+## 4. Eventos que consume tarjetas-service
+
+### BeneficioAprobado
+
+`datos` completos en [beneficios-service.md](beneficios-service.md) (sección 5). Se usan:
 
 ```json
-{ "usuarioId": "00000000-0000-4000-8000-000000000001", "porcentajeDescuento": 30.00 }
+{ "idTarjeta": 42, "porcentajeDescuento": 30.00 }
 ```
 
-Aplica el porcentaje (0 a 100) a **todas** las tarjetas del usuario.
+Aplica el porcentaje (0 a 100) **solo a la tarjeta** `idTarjeta`.
 
-### BeneficioVencido — consume
+### BeneficioVencido
 
-Cola `tarjetas.beneficio-vencido`, routing key `beneficio.vencido`.
+`datos` completos en [beneficios-service.md](beneficios-service.md) (sección 5). Se usa:
 
 ```json
-{ "usuarioId": "00000000-0000-4000-8000-000000000001" }
+{ "idTarjeta": 42 }
 ```
 
-Pone en 0 el descuento de **todas** las tarjetas del usuario.
+Pone en 0 el descuento **solo de la tarjeta** `idTarjeta`.
 
-No hay cola de errores. Un mensaje que no se pueda convertir desde JSON se descarta. Uno que se convierta pero falle al procesarse (por ejemplo, un porcentaje inválido) vuelve a la cola y se reintenta sin límite.
+### UsuarioDesactivado
+
+Definido en [usuarios-service.md](usuarios-service.md) (sección 5).
+
+```json
+{ "idUsuario": "00000000-0000-4000-8000-000000000001", "desactivadoEn": "2026-11-15T12:30:00Z" }
+```
+
+Cambia a `BLOQUEADA` todas las tarjetas del usuario. Una tarjeta bloqueada no admite recargas ni pasajes.
+
+## 5. Errores al consumir
+
+- Se descarta, sin reintentar: JSON inválido, mensaje sin sobre común (`eventId`, `version: 1`, `datos`), datos obligatorios ausentes o inválidos y tarjeta inexistente.
+- Otros fallos (por ejemplo, la base caída o una modificación concurrente) devuelven el mensaje a la cola.
+- No hay cola de errores (DLQ).
+- Todavía no se guarda el `eventId`. Un evento repetido deja el mismo resultado, pero uno atrasado (por ejemplo, un `BeneficioVencido` anterior a un `BeneficioAprobado` más nuevo) puede pisar el valor actual.
