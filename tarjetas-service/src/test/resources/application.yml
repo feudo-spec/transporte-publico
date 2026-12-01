@@ -1,0 +1,25 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:tarjetas_db;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+  rabbitmq:
+    listener:
+      simple:
+        auto-startup: false
+
+jwt:
+  secret: secreto-de-pruebas-con-mas-de-32-caracteres
+
+internal:
+  api-key: clave-interna-de-pruebas
+
+familia-service:
+  url: http://localhost:1
+
+outbox:
+  intervalo-ms: 3600000

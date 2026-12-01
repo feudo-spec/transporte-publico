@@ -1,0 +1,15 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:familia_db;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+
+# las pruebas la sustituyen por un servidor falso
+usuarios-service:
+  url: http://localhost:1
+
+jwt:
+  secret: secreto-de-pruebas-con-mas-de-32-caracteres

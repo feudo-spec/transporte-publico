@@ -1,0 +1,39 @@
+services:
+  postgres:
+    image: postgres:17
+    container_name: recargas-postgres
+    environment:
+      POSTGRES_DB: recargas_db
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+    ports:
+      - "5438:5432"
+    volumes:
+      - recargas_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d recargas_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  recargas-service:
+    build: .
+    container_name: recargas-service
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/recargas_db
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      JWT_SECRET: ${JWT_SECRET:-secreto-solo-para-desarrollo-local-0123456789}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-clave-interna-solo-para-desarrollo}
+      TARJETAS_SERVICE_URL: ${TARJETAS_SERVICE_URL:-http://host.docker.internal:8083}
+      FAMILIA_SERVICE_URL: ${FAMILIA_SERVICE_URL:-http://host.docker.internal:8087}
+    ports:
+      - "8084:8084"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  recargas_pgdata:

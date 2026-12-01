@@ -207,7 +207,9 @@ y espera, como mínimo:
 { "idTarjeta": 42, "idUsuario": "b3f1c9e2-…", "estado": "ACTIVA" }
 ```
 
+tarjetas-service responde con la tarjeta completa, donde el dueño viene como `usuarioId`; beneficios-service acepta los dos nombres. Si la tarjeta es anónima (`usuarioId: null`), la solicitud se rechaza con 403 `TARJETA_AJENA`.
+
 - 404 si la tarjeta no existe.
 - Si `idUsuario` no coincide con el `sub` del token, la solicitud se rechaza con 403 `TARJETA_AJENA`.
 
-Mientras tarjetas-service no tenga este endpoint, la validación se puede apagar con `TARJETAS_VALIDAR=false` (solo para desarrollo).
+La validación se puede apagar con `TARJETAS_VALIDAR=false` (solo para desarrollo).
