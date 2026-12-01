@@ -2,14 +2,13 @@ package com.proyecto.tarjetas.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
-import org.hibernate.annotations.Generated;
-import org.hibernate.generator.EventType;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.UUID;
 
 @Entity
-@Table(name = "tarjetas")
+@Table(name = "tarjeta")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -18,30 +17,31 @@ import java.util.UUID;
 public class Tarjeta {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
-    private UUID id;
-
-    @Generated(event = EventType.INSERT)
-    @Column(name = "id_tarjeta", unique = true, insertable = false, updatable = false,
-            columnDefinition = "bigserial")
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "id_tarjeta")
     private Long idTarjeta;
 
-    @Column(name = "numero_tarjeta", nullable = false, unique = true, length = 50)
+    @Column(name = "numero_tarjeta", nullable = false, unique = true, length = 20)
     private String numeroTarjeta;
 
-    @Column(name = "usuario_id")
+    @Column(name = "id_usuario")
     private UUID usuarioId;
 
     @Column(precision = 10, scale = 2)
     private BigDecimal saldo;
 
-    @Column(length = 20)
-    private String estado;
-
     @Column(name = "porcentaje_descuento", precision = 5, scale = 2)
     private BigDecimal porcentajeDescuento;
 
-    /** Bloqueo optimista: evita pérdida de saldo en operaciones concurrentes. */
+    @Column(length = 15)
+    private String estado;
+
+    @Column(name = "fecha_emision", nullable = false)
+    private LocalDate fechaEmision;
+
+    @Column(name = "fecha_vencimiento")
+    private LocalDate fechaVencimiento;
+
     @Version
     private Integer version;
 }

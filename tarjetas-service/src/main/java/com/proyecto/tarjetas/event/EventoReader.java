@@ -1,13 +1,12 @@
 package com.proyecto.tarjetas.event;
 
-import com.fasterxml.jackson.databind.JavaType;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.amqp.AmqpRejectAndDontRequeueException;
 import org.springframework.amqp.core.Message;
 import org.springframework.stereotype.Component;
-
-import java.io.IOException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JavaType;
+import tools.jackson.databind.ObjectMapper;
 
 
 @Component
@@ -22,7 +21,7 @@ public class EventoReader {
         EventEnvelope<T> evento;
         try {
             evento = objectMapper.readValue(mensaje.getBody(), tipo);
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new AmqpRejectAndDontRequeueException("Evento con formato inválido", e);
         }
         if (evento == null || evento.eventId() == null || evento.datos() == null

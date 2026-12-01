@@ -19,10 +19,26 @@ public class TarjetaController {
 
     private final TarjetaService service;
 
-    @PostMapping
+    @PostMapping("/lotes")
     @ResponseStatus(HttpStatus.CREATED)
-    public TarjetaResponse crear(@Valid @RequestBody TarjetaRequest request, JwtAuthenticationToken token) {
-        return service.crear(request, usuario(token));
+    public List<TarjetaResponse> emitirLote(@Valid @RequestBody LoteRequest request) {
+        return service.emitirLote(request.cantidad());
+    }
+
+    @PostMapping("/especiales")
+    @ResponseStatus(HttpStatus.CREATED)
+    public TarjetaResponse emitirEspecial(@Valid @RequestBody TarjetaEspecialRequest request) {
+        return service.emitirEspecial(request);
+    }
+
+    @PostMapping
+    public TarjetaResponse vincular(@Valid @RequestBody TarjetaRequest request, JwtAuthenticationToken token) {
+        return service.vincular(request, usuario(token));
+    }
+
+    @PostMapping("/{idTarjeta}/desvincular")
+    public TarjetaResponse desvincular(@PathVariable Long idTarjeta, JwtAuthenticationToken token) {
+        return service.desvincular(idTarjeta, usuario(token), esAdmin(token));
     }
 
     @GetMapping
@@ -30,16 +46,14 @@ public class TarjetaController {
         return service.listar(usuario(token), esAdmin(token));
     }
 
-    /** idTarjeta numérico: validación que usa beneficios-service. */
-    @GetMapping("/{idTarjeta:\\d+}")
-    public TarjetaValidacionResponse validar(@PathVariable Long idTarjeta, JwtAuthenticationToken token) {
-        return service.validar(idTarjeta, usuario(token), esAdmin(token));
+    @GetMapping("/familia")
+    public List<TarjetaResponse> listarFamilia(JwtAuthenticationToken token) {
+        return service.listarFamilia(usuario(token), token.getToken().getTokenValue());
     }
 
-    /** Cualquier valor no numérico: detalle por UUID. */
-    @GetMapping("/{id:.*\\D.*}")
-    public TarjetaResponse obtener(@PathVariable UUID id, JwtAuthenticationToken token) {
-        return service.obtenerPorId(id, usuario(token), esAdmin(token));
+    @GetMapping("/{idTarjeta}")
+    public TarjetaResponse obtener(@PathVariable Long idTarjeta, JwtAuthenticationToken token) {
+        return service.obtener(idTarjeta, usuario(token), esAdmin(token), token.getToken().getTokenValue());
     }
 
     @PostMapping("/{numero}/usos")
@@ -48,9 +62,9 @@ public class TarjetaController {
         return service.registrarUso(numero, request);
     }
 
-    @GetMapping("/{id}/saldo")
-    public SaldoResponse saldo(@PathVariable UUID id, JwtAuthenticationToken token) {
-        return service.consultarSaldo(id, usuario(token), esAdmin(token));
+    @GetMapping("/{idTarjeta}/saldo")
+    public SaldoResponse saldo(@PathVariable Long idTarjeta, JwtAuthenticationToken token) {
+        return service.consultarSaldo(idTarjeta, usuario(token), esAdmin(token), token.getToken().getTokenValue());
     }
 
     private static UUID usuario(JwtAuthenticationToken token) {

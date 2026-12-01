@@ -7,9 +7,14 @@ import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 import java.math.BigDecimal;
+import java.util.UUID;
 
 @Data
 public class UsoRequest {
+
+    /** Lo genera el validador. Si reintenta con el mismo id no se cobra dos veces. */
+    @NotNull
+    private UUID idOperacion;
 
     /** Tarifa bruta; el descuento de la tarjeta se aplica en el servicio. */
     @NotNull

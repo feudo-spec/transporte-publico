@@ -1,14 +1,13 @@
 package com.proyecto.tarjetas.dto;
 
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.Pattern;
 import lombok.Data;
 
-/** El dueño sale del token; el saldo empieza en 0 y el descuento solo llega por eventos. */
 @Data
 public class TarjetaRequest {
 
     @NotBlank
-    @Size(max = 50)
+    @Pattern(regexp = "\\d{8}", message = "debe tener 8 dígitos")
     private String numeroTarjeta;
 }

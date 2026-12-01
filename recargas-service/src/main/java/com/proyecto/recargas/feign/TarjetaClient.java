@@ -6,13 +6,12 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 
-import java.util.UUID;
 
 @FeignClient(name = "tarjetas-service", url = "${tarjetas-service.url}")
 public interface TarjetaClient {
 
-    @GetMapping("/internal/tarjetas/{id}")
-    TarjetaDuenoResponse obtener(@PathVariable("id") UUID id);
+    @GetMapping("/internal/tarjetas/{idTarjeta}")
+    TarjetaDuenoResponse obtener(@PathVariable("idTarjeta") Long idTarjeta);
 
     /** La cabecera X-Internal-Key se configura en application.yml (defaultRequestHeaders). */
     @PostMapping("/internal/tarjetas/acreditar")

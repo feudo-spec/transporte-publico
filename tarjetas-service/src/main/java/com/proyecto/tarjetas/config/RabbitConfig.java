@@ -1,12 +1,9 @@
 package com.proyecto.tarjetas.config;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.amqp.core.Binding;
 import org.springframework.amqp.core.BindingBuilder;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.TopicExchange;
-import org.springframework.amqp.support.converter.Jackson2JsonMessageConverter;
-import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -59,9 +56,4 @@ public class RabbitConfig {
         return BindingBuilder.bind(usuarioDesactivadoQueue).to(eventsExchange).with(RK_USUARIO_DESACTIVADO);
     }
 
-    /** Serializador de los eventos: JSON con el ObjectMapper de Spring (fechas en ISO-8601). */
-    @Bean
-    public MessageConverter jsonMessageConverter(ObjectMapper objectMapper) {
-        return new Jackson2JsonMessageConverter(objectMapper);
-    }
 }

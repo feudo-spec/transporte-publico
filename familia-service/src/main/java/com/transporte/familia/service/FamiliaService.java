@@ -42,7 +42,7 @@ public class FamiliaService {
     @Transactional
     public FamiliaResponse crear(String nombre, UUID titularId) {
         exigirSinFamilia(titularId);
-        Familia familia = familias.save(new Familia(nombre.strip()));
+        Familia familia = familias.save(new Familia(nombre.strip(), titularId));
         FamiliaUsuario titular = usuarios.saveAndFlush(FamiliaUsuario.titular(familia.getId(), titularId));
         return FamiliaResponse.de(familia, List.of(titular));
     }
@@ -53,13 +53,13 @@ public class FamiliaService {
      * usuarios-service; el guardado ya es transaccional y las restricciones protegen los datos.
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public FamiliaResponse agregarMiembro(Long familiaId, UUID usuarioId, BigDecimal limiteMensual,
+    public FamiliaResponse agregarMiembro(Long familiaId, String cedula, String parentesco, BigDecimal limiteMensual,
                                           UUID solicitante, boolean admin, String autorizacion) {
         Familia familia = buscar(familiaId);
         exigirTitularOAdmin(familiaId, solicitante, admin, "Solo el titular puede agregar miembros");
-        validadorUsuario.exigirActivo(usuarioId, autorizacion);
+        UUID usuarioId = validadorUsuario.exigirActivoPorCedula(cedula.strip(), autorizacion);
         exigirSinFamilia(usuarioId);
-        usuarios.saveAndFlush(FamiliaUsuario.dependiente(familiaId, usuarioId,
+        usuarios.saveAndFlush(FamiliaUsuario.dependiente(familiaId, usuarioId, parentesco,
                 limiteMensual.setScale(2, RoundingMode.UNNECESSARY)));
         return FamiliaResponse.de(familia, usuarios.findByFamiliaIdOrderById(familiaId));
     }
@@ -114,7 +114,7 @@ public class FamiliaService {
         if (!admin && !usuarioId.equals(solicitante)) {
             throw accesoDenegado("No puede consultar la titularidad de otro usuario");
         }
-        Long familiaId = usuarios.findByUsuarioIdAndEsTitularTrue(usuarioId)
+        Long familiaId = usuarios.findByUsuarioIdAndRolEnGrupo(usuarioId, FamiliaUsuario.TITULAR)
                 .map(FamiliaUsuario::getFamiliaId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NO_ES_TITULAR",
                         "El usuario no es titular de una familia"));
@@ -123,7 +123,7 @@ public class FamiliaService {
 
     /** Para otros microservicios: responde siempre, sea o no titular. */
     public TitularidadResponse titularidad(UUID usuarioId) {
-        return usuarios.findByUsuarioIdAndEsTitularTrue(usuarioId)
+        return usuarios.findByUsuarioIdAndRolEnGrupo(usuarioId, FamiliaUsuario.TITULAR)
                 .map(titular -> new TitularidadResponse(usuarioId, true, titular.getFamiliaId(),
                         usuarios.findByFamiliaIdOrderById(titular.getFamiliaId()).stream()
                                 .filter(m -> !m.isEsTitular())
@@ -153,7 +153,7 @@ public class FamiliaService {
     }
 
     private void exigirTitularOAdmin(Long familiaId, UUID solicitante, boolean admin, String mensaje) {
-        boolean esElTitular = usuarios.findByUsuarioIdAndEsTitularTrue(solicitante)
+        boolean esElTitular = usuarios.findByUsuarioIdAndRolEnGrupo(solicitante, FamiliaUsuario.TITULAR)
                 .filter(t -> t.getFamiliaId().equals(familiaId))
                 .isPresent();
         if (!admin && !esElTitular) {

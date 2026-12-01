@@ -1,6 +1,8 @@
 package com.proyecto.tarjetas;
 
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
+import com.proyecto.tarjetas.client.FamiliaClient;
+import com.proyecto.tarjetas.client.TitularidadResponse;
 import com.proyecto.tarjetas.config.JwtConfig;
 import com.proyecto.tarjetas.config.SecurityConfig;
 import com.proyecto.tarjetas.controller.InternoController;
@@ -8,13 +10,14 @@ import com.proyecto.tarjetas.controller.TarjetaController;
 import com.proyecto.tarjetas.entity.Tarjeta;
 import com.proyecto.tarjetas.repository.TarjetaRepository;
 import com.proyecto.tarjetas.security.ErrorSeguridadHandler;
+import com.proyecto.tarjetas.service.OutboxService;
 import com.proyecto.tarjetas.service.TarjetaService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
@@ -51,17 +54,24 @@ class SeguridadTest {
     static final String CLAVE_INTERNA = "clave-interna-de-pruebas";
 
     private static final UUID ANA = UUID.randomUUID();
-    private static final UUID TARJETA = UUID.randomUUID();
+    private static final long TARJETA = 42L;
+    private static final String USO = "{\"idOperacion\": \"" + UUID.randomUUID() + "\", \"monto\": 0.35}";
 
     @Autowired
     private MockMvc mvc;
 
-    @MockBean
+    @MockitoBean
     private TarjetaRepository repository;
+
+    @MockitoBean
+    private OutboxService outbox;
+
+    @MockitoBean
+    private FamiliaClient familiaClient;
 
     @BeforeEach
     void preparar() {
-        Tarjeta tarjeta = Tarjeta.builder().id(TARJETA).numeroTarjeta("100").usuarioId(ANA)
+        Tarjeta tarjeta = Tarjeta.builder().idTarjeta(TARJETA).numeroTarjeta("100").usuarioId(ANA)
                 .saldo(new BigDecimal("5.00")).estado("ACTIVA")
                 .porcentajeDescuento(new BigDecimal("0.00")).build();
         when(repository.findById(TARJETA)).thenReturn(Optional.of(tarjeta));
@@ -69,8 +79,8 @@ class SeguridadTest {
         when(repository.findByUsuarioId(ANA)).thenReturn(List.of(tarjeta));
         when(repository.save(any(Tarjeta.class))).thenAnswer(i -> i.getArgument(0));
         when(repository.saveAndFlush(any(Tarjeta.class))).thenAnswer(i -> i.getArgument(0));
-        tarjeta.setIdTarjeta(42L);
-        when(repository.findByIdTarjeta(42L)).thenReturn(Optional.of(tarjeta));
+        when(familiaClient.titularidad(any(), any()))
+                .thenAnswer(i -> new TitularidadResponse(i.getArgument(0), false, null, List.of()));
     }
 
     @Test
@@ -89,20 +99,22 @@ class SeguridadTest {
     }
 
     @Test
-    void crearUsaElSubDelTokenEIgnoraSaldoDescuentoYUsuarioDelCuerpo() throws Exception {
+    void vincularUsaElSubDelTokenEIgnoraElUsuarioDelCuerpo() throws Exception {
+        Tarjeta anonima = Tarjeta.builder().idTarjeta(7L).numeroTarjeta("20000002")
+                .saldo(new BigDecimal("1.00")).estado("ACTIVA").porcentajeDescuento(new BigDecimal("0.00")).build();
+        when(repository.findByNumeroTarjeta("20000002")).thenReturn(Optional.of(anonima));
         String cuerpo = """
-                {"numeroTarjeta": "200", "usuarioId": "%s", "saldoInicial": 500, "porcentajeDescuento": 100}
+                {"numeroTarjeta": "20000002", "usuarioId": "%s", "saldo": 500}
                 """.formatted(UUID.randomUUID());
 
         mvc.perform(post("/api/tarjetas").header("Authorization", bearer(ANA, "USUARIO"))
                         .contentType(MediaType.APPLICATION_JSON).content(cuerpo))
-                .andExpect(status().isCreated());
+                .andExpect(status().isOk());
 
         ArgumentCaptor<Tarjeta> guardada = ArgumentCaptor.forClass(Tarjeta.class);
         verify(repository).saveAndFlush(guardada.capture());
         assertEquals(ANA, guardada.getValue().getUsuarioId());
-        assertEquals(new BigDecimal("0.00"), guardada.getValue().getSaldo());
-        assertEquals(new BigDecimal("0.00"), guardada.getValue().getPorcentajeDescuento());
+        assertEquals(new BigDecimal("1.00"), guardada.getValue().getSaldo());
     }
 
     @Test
@@ -131,11 +143,11 @@ class SeguridadTest {
     }
 
     @Test
-    void validacionPorIdTarjetaParaBeneficios() throws Exception {
+    void beneficiosValidaLaTarjetaPorSuId() throws Exception {
         mvc.perform(get("/api/tarjetas/42").header("Authorization", bearer(ANA, "USUARIO")))
                 .andExpect(status().isOk())
                 .andExpect(content().json(
-                        "{\"idTarjeta\":42,\"idUsuario\":\"" + ANA + "\",\"estado\":\"ACTIVA\"}", true));
+                        "{\"idTarjeta\":42,\"usuarioId\":\"" + ANA + "\",\"estado\":\"ACTIVA\"}"));
         mvc.perform(get("/api/tarjetas/42").header("Authorization", bearer(UUID.randomUUID(), "USUARIO")))
                 .andExpect(status().isForbidden());
         mvc.perform(get("/api/tarjetas/99").header("Authorization", bearer(ANA, "USUARIO")))
@@ -148,14 +160,14 @@ class SeguridadTest {
     void soloElValidadorRegistraUsos() throws Exception {
         for (String rol : List.of("USUARIO", "ADMINISTRADOR")) {
             mvc.perform(post("/api/tarjetas/100/usos").header("Authorization", bearer(ANA, rol))
-                            .contentType(MediaType.APPLICATION_JSON).content("{\"monto\": 0.35}"))
+                            .contentType(MediaType.APPLICATION_JSON).content(USO))
                     .andExpect(status().isForbidden());
         }
         // el sub del validador es el id del cliente, no un UUID
         String validador = "Bearer " + firmar(SECRETO, "auth-service", "simulador-validadores", "VALIDADOR",
                 Instant.now().plusSeconds(900));
         mvc.perform(post("/api/tarjetas/100/usos").header("Authorization", validador)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"monto\": 0.35}"))
+                        .contentType(MediaType.APPLICATION_JSON).content(USO))
                 .andExpect(status().isOk());
         mvc.perform(get("/api/tarjetas").header("Authorization", validador))
                 .andExpect(status().isForbidden());
@@ -170,15 +182,15 @@ class SeguridadTest {
                 .andExpect(status().isForbidden());
         mvc.perform(get(ruta).header("X-Internal-Key", CLAVE_INTERNA))
                 .andExpect(status().isOk())
-                .andExpect(content().json("{\"tarjetaId\":\"" + TARJETA + "\",\"idUsuario\":\"" + ANA
+                .andExpect(content().json("{\"idTarjeta\":" + TARJETA + ",\"idUsuario\":\"" + ANA
                         + "\",\"estado\":\"ACTIVA\"}", true));
-        mvc.perform(get("/internal/tarjetas/" + UUID.randomUUID()).header("X-Internal-Key", CLAVE_INTERNA))
+        mvc.perform(get("/internal/tarjetas/99").header("X-Internal-Key", CLAVE_INTERNA))
                 .andExpect(status().isNotFound());
     }
 
     @Test
     void acreditarExigeLaClaveInternaAunqueHayaToken() throws Exception {
-        String cuerpo = "{\"tarjetaId\": \"%s\", \"monto\": 10}".formatted(TARJETA);
+        String cuerpo = "{\"idTarjeta\": %d, \"monto\": 10, \"referencia\": \"REC-1\"}".formatted(TARJETA);
 
         mvc.perform(post("/internal/tarjetas/acreditar").contentType(MediaType.APPLICATION_JSON).content(cuerpo))
                 .andExpect(status().isUnauthorized());

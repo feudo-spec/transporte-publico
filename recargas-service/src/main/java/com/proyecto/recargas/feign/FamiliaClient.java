@@ -14,4 +14,8 @@ public interface FamiliaClient {
     @GetMapping("/internal/familia/miembros/{usuarioId}")
     MiembroFamiliarResponse miembro(@PathVariable("usuarioId") UUID usuarioId,
                                     @RequestHeader("Authorization") String autorizacion);
+
+    @GetMapping("/internal/familia/titular/{usuarioId}")
+    TitularidadResponse titularidad(@PathVariable("usuarioId") UUID usuarioId,
+                                    @RequestHeader("Authorization") String autorizacion);
 }

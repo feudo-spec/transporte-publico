@@ -1,13 +1,15 @@
 # tarjetas-service — Contrato de API
 
-Servicio responsable de las tarjetas de transporte: alta, consulta, saldo, acreditación, cobro de pasajes y descuento por beneficio. Base de datos: tabla `tarjetas`.
+Servicio responsable de las tarjetas de transporte: emisión, vinculación a una cuenta, consulta, saldo, acreditación, cobro de pasajes y descuento por beneficio. Base de datos propia `tarjetas_db` (PostgreSQL, puerto local 5437), creada con Flyway: tablas `tarjeta` y `outbox_evento` (Figura 2). Puerto del servicio: 8083.
 
-Este documento describe **lo que hace el código hoy**. Lo acordado que todavía no existe está en la sección 7.
+Este documento describe **lo que hace el código hoy**.
 
 ## 1. Convenciones
 
-- JSON, UTF-8, nombres en `camelCase`. Identificadores: UUID. Además, cada tarjeta tiene un `idTarjeta` numérico que usan los eventos y beneficios-service.
+- JSON, UTF-8, nombres en `camelCase`.
+- La tarjeta se identifica con `idTarjeta` (numérico, lo asigna la base). El validador usa el `numeroTarjeta` impreso.
 - Importes: números decimales. El servicio los redondea a 2 decimales (mitad hacia arriba).
+- Fechas (`fechaEmision`, `fechaVencimiento`): `AAAA-MM-DD`, en hora de Panamá.
 
 ## 2. Autenticación y roles
 
@@ -19,13 +21,16 @@ Cabecera `Authorization: Bearer <accessToken>`. El token lo emite auth-service (
 
 | Endpoint | Acceso |
 |---|---|
-| `POST /api/tarjetas` | `USUARIO` o `ADMINISTRADOR` |
+| `POST /api/tarjetas/lotes` | Solo `ADMINISTRADOR` |
+| `POST /api/tarjetas/especiales` | Solo `ADMINISTRADOR` |
+| `POST /api/tarjetas` | `USUARIO` o `ADMINISTRADOR` (vincula a nombre del `sub`) |
+| `POST /api/tarjetas/{idTarjeta}/desvincular` | Dueño o `ADMINISTRADOR` |
 | `GET /api/tarjetas` | `USUARIO` (solo las suyas) o `ADMINISTRADOR` (todas) |
-| `GET /api/tarjetas/{id}` | Dueño o `ADMINISTRADOR` |
-| `GET /api/tarjetas/{idTarjeta}` | Dueño o `ADMINISTRADOR` |
-| `GET /api/tarjetas/{id}/saldo` | Dueño o `ADMINISTRADOR` |
+| `GET /api/tarjetas/familia` | `USUARIO` titular de un grupo familiar |
+| `GET /api/tarjetas/{idTarjeta}` | Dueño, titular del grupo del dueño o `ADMINISTRADOR` |
+| `GET /api/tarjetas/{idTarjeta}/saldo` | Dueño, titular del grupo del dueño o `ADMINISTRADOR` |
 | `POST /api/tarjetas/{numero}/usos` | Solo `VALIDADOR` |
-| `GET /internal/tarjetas/{id}` | Cabecera `X-Internal-Key` (sin JWT) |
+| `GET /internal/tarjetas/{idTarjeta}` | Cabecera `X-Internal-Key` (sin JWT) |
 | `POST /internal/tarjetas/acreditar` | Cabecera `X-Internal-Key` (sin JWT) |
 
 Rutas sin token: `/swagger-ui.html`, `/swagger-ui/**` y `/v3/api-docs/**`.
@@ -34,79 +39,130 @@ Rutas sin token: `/swagger-ui.html`, `/swagger-ui/**` y `/v3/api-docs/**`.
 
 ```json
 {
-  "id": "10000000-0000-4000-8000-000000000001",
   "idTarjeta": 42,
-  "numeroTarjeta": "3849561294731028",
+  "numeroTarjeta": "48508819",
   "usuarioId": "00000000-0000-4000-8000-000000000001",
   "saldo": 45.50,
   "estado": "ACTIVA",
   "porcentajeDescuento": 30.00,
+  "fechaEmision": "2026-11-30",
+  "fechaVencimiento": null,
   "version": 3
 }
 ```
 
-- Solo las tarjetas con `estado = "ACTIVA"` admiten acreditaciones y usos.
-- `version` controla las modificaciones concurrentes.
-- `idTarjeta` lo asigna la base de datos.
+Ciclo de vida:
+
+1. **Emisión.** Las tarjetas las crea el sistema, nunca el usuario. Las normales se emiten por lote, **sin dueño** (`usuarioId: null`) y **sin vencimiento**. Las de estudiante y jubilado las emite el administrador ya asignadas a un usuario, con vencimiento.
+2. **Tarjeta anónima.** Una tarjeta sin dueño funciona igual: puede tener saldo y pagar pasajes. No se puede recargar en línea (recargas-service solo recarga tarjetas propias o de un dependiente).
+3. **Vinculación.** El usuario la asocia a su cuenta con el número impreso y conserva el saldo que tenga. Una tarjeta solo puede estar en una cuenta a la vez (RN-06).
+4. **Desvinculación.** Vuelve a ser anónima: conserva el saldo, pierde el descuento y otro usuario la puede vincular.
+
+Reglas:
+
+- `numeroTarjeta`: 8 dígitos aleatorios, único.
+- Solo las tarjetas con `estado = "ACTIVA"` y **sin vencer** admiten acreditaciones, usos y vinculación. Una tarjeta vence al terminar el día de `fechaVencimiento`.
 - `estado` pasa a `BLOQUEADA` al recibir `UsuarioDesactivado`.
+- `version` controla las modificaciones concurrentes.
+- `porcentajeDescuento` solo cambia por los eventos de beneficios-service.
 
 ## 4. Endpoints
 
-### POST /api/tarjetas
+### POST /api/tarjetas/lotes
+
+Emite tarjetas normales, anónimas y sin vencimiento.
+
+```json
+// Request: cantidad entre 1 y 500
+{ "cantidad": 3 }
+```
+
+Response **201**: lista de las tarjetas emitidas, con `saldo: 0.00` y `usuarioId: null`.
+
+Códigos: 201, 400, 401, 403.
+
+### POST /api/tarjetas/especiales
+
+Emite una tarjeta de estudiante o jubilado ya asignada a un usuario.
 
 ```json
 // Request
-{ "numeroTarjeta": "3849561294731028" }
+{ "idUsuario": "00000000-0000-4000-8000-000000000001", "tipo": "ESTUDIANTE" }
 ```
 
-`numeroTarjeta` es obligatorio, de hasta 50 caracteres. No se aceptan `saldoInicial`, `porcentajeDescuento` ni `usuarioId`: si se envían, se ignoran.
+`tipo`: `ESTUDIANTE` (vence en 1 año) o `JUBILADO` (vence en 5 años), contados desde la emisión. El descuento **no** se aplica aquí: llega cuando beneficios-service aprueba el beneficio (`BeneficioAprobado`). No se comprueba que el usuario exista.
 
-Response **201**: la tarjeta, a nombre del `sub`, con `saldo: 0.00`, `porcentajeDescuento: 0.00` y `estado: "ACTIVA"`.
+Response **201**: la tarjeta. Códigos: 201, 400, 401, 403.
 
-Códigos: 201, 400 (validación), 401, 403, 422 (el número ya existe).
+### POST /api/tarjetas
+
+Vincula una tarjeta ya emitida a la cuenta del usuario del token.
+
+```json
+// Request
+{ "numeroTarjeta": "48508819" }
+```
+
+Response **200**: la tarjeta, ya con `usuarioId` del `sub` y su saldo actual.
+
+| Código | `codigo` | Causa |
+|---|---|---|
+| 200 | | Vinculada |
+| 400 | `VALIDACION` | El número no tiene 8 dígitos |
+| 401 / 403 | | Sin token válido o rol no permitido |
+| 404 | `TARJETA_NO_ENCONTRADA` | No existe una tarjeta con ese número |
+| 409 | `TARJETA_YA_VINCULADA` | Ya está en una cuenta (también si es la propia) |
+| 422 | `OPERACION_INVALIDA` | Tarjeta bloqueada o vencida |
+
+### POST /api/tarjetas/{idTarjeta}/desvincular
+
+La tarjeta vuelve a ser anónima: `usuarioId: null`, conserva el saldo y `porcentajeDescuento` vuelve a 0 (el beneficio era del dueño anterior).
+
+Response **200**: la tarjeta.
+
+Códigos: 200, 400, 401, 403 (no es el dueño), 404, 422 (no está vinculada, o es de estudiante o jubilado: esas no se desvinculan).
 
 ### GET /api/tarjetas
 
-Response **200**: lista de tarjetas. Un `USUARIO` recibe solo las suyas (`[]` si no tiene); un `ADMINISTRADOR`, todas. Sin paginación.
+Response **200**: lista de tarjetas. Un `USUARIO` recibe solo las suyas (`[]` si no tiene); un `ADMINISTRADOR`, todas, incluidas las anónimas. Sin paginación.
 
 Códigos: 200, 401, 403.
 
-### GET /api/tarjetas/{id}
+### GET /api/tarjetas/familia
 
-`{id}` es el UUID de la tarjeta (cualquier valor no numérico entra por esta ruta). Response **200**: la tarjeta.
+Devuelve las tarjetas de los dependientes del grupo familiar en el que el usuario del token es titular. Para saberlo consulta `GET /internal/familia/titular/{sub}` en familia-service, reenviando el token.
 
-Códigos: 200, 400 (`{id}` no es un UUID), 401, 403 (la tarjeta es de otro usuario), 404.
+Response **200**: lista de tarjetas. `[]` si el usuario no es titular o sus dependientes no tienen tarjetas.
+
+Códigos: 200, 401, 403, 503 (familia-service no responde).
 
 ### GET /api/tarjetas/{idTarjeta}
 
-Validación que usa beneficios-service, reenviando el token del usuario. `{idTarjeta}` es numérico.
+Response **200**: la tarjeta. Si es de otro usuario, se consulta a familia-service: el titular del grupo puede ver las tarjetas de sus dependientes.
+
+beneficios-service usa este endpoint para validar la tarjeta antes de registrar una solicitud, reenviando el token del usuario. Lee `idTarjeta`, `usuarioId` y `estado`.
+
+Códigos: 200, 400 (`{idTarjeta}` no es numérico), 401, 403, 404, 503 (familia-service no responde).
+
+### GET /api/tarjetas/{idTarjeta}/saldo
 
 ```json
 // Response 200
-{ "idTarjeta": 42, "idUsuario": "00000000-0000-4000-8000-000000000001", "estado": "ACTIVA" }
+{ "idTarjeta": 42, "numeroTarjeta": "48508819", "saldo": 45.50 }
 ```
 
-Códigos: 200, 401, 403 (la tarjeta es de otro usuario), 404.
-
-### GET /api/tarjetas/{id}/saldo
-
-```json
-// Response 200
-{ "id": "10000000-0000-4000-8000-000000000001", "numeroTarjeta": "3849561294731028", "saldo": 45.50 }
-```
-
-Códigos: 200, 400, 401, 403, 404.
+Mismas reglas de acceso que el detalle. Códigos: 200, 400, 401, 403, 404, 503.
 
 ### POST /api/tarjetas/{numero}/usos
 
-Cobra un pasaje. `{numero}` es el número de tarjeta. Lo usa el simulador de validadores con un token `client_credentials`.
+Cobra un pasaje. `{numero}` es el número impreso de la tarjeta (vinculada o anónima). Lo usa el simulador de validadores con un token `client_credentials`.
 
 ```json
-// Request: monto es la tarifa completa, mínimo 0.01. sistema y estacionRuta son opcionales
-{ "monto": 0.35, "sistema": "METRO", "estacionRuta": "Albrook" }
+// Request: idOperacion lo genera el validador. monto es la tarifa completa, mínimo 0.01. sistema y estacionRuta son opcionales
+{ "idOperacion": "7b1f2c3d-0000-4000-8000-000000000099", "monto": 0.35, "sistema": "METRO", "estacionRuta": "Albrook" }
 // Response 200 (tarjeta con 30 % de descuento)
 {
-  "numeroTarjeta": "3849561294731028",
+  "numeroTarjeta": "48508819",
   "montoOriginal": 0.35,
   "descuentoAplicado": 0.11,
   "montoDebitado": 0.24,
@@ -114,15 +170,17 @@ Cobra un pasaje. `{numero}` es el número de tarjeta. Lo usa el simulador de val
 }
 ```
 
-`sistema`: `METRO` o `METROBUS`. `estacionRuta`: hasta 100 caracteres.
+`idOperacion` es obligatorio (UUID). `sistema`: `METRO` o `METROBUS`. `estacionRuta`: hasta 100 caracteres.
 
-Efecto: descuenta el saldo y publica `SaldoActualizado` (ver [eventos.md](eventos.md)). **No es idempotente:** repetir la petición cobra otra vez.
+Efecto: descuenta el saldo y guarda el evento `SaldoActualizado` en `outbox_evento` en la misma transacción (ver sección 6).
 
-Códigos: 200, 400, 401, 403, 404, 409 (modificación concurrente, reintentar), 422 (saldo insuficiente o tarjeta no activa).
+**Idempotente por `idOperacion`:** si el validador reintenta con el mismo `idOperacion`, no se cobra otra vez y se responde 200 con el mismo resultado del primer cobro. Si ese `idOperacion` ya se usó con otra tarjeta, responde 422.
 
-### GET /internal/tarjetas/{id}
+Códigos: 200, 400, 401, 403, 404, 409 (modificación concurrente, reintentar con el mismo `idOperacion`), 422 (saldo insuficiente, tarjeta no activa o vencida, u operación de otra tarjeta).
 
-Lo llama recargas-service antes de acreditar, para saber quién es el dueño de la tarjeta. `{id}` es el UUID.
+### GET /internal/tarjetas/{idTarjeta}
+
+Lo llama recargas-service antes de acreditar, para saber quién es el dueño de la tarjeta.
 
 ```
 X-Internal-Key: <INTERNAL_API_KEY>
@@ -131,7 +189,7 @@ X-Internal-Key: <INTERNAL_API_KEY>
 ```json
 // Response 200
 {
-  "tarjetaId": "10000000-0000-4000-8000-000000000001",
+  "idTarjeta": 42,
   "idUsuario": "00000000-0000-4000-8000-000000000001",
   "estado": "ACTIVA"
 }
@@ -148,45 +206,50 @@ X-Internal-Key: <INTERNAL_API_KEY>
 ```
 
 ```json
-// Request: monto mínimo 0.01. referencia es opcional (hasta 100)
-{ "tarjetaId": "10000000-0000-4000-8000-000000000001", "monto": 5.00, "referencia": "REC-1763209800123" }
+// Request: monto mínimo 0.01. referencia es obligatoria (hasta 50): el id de la recarga
+{ "idTarjeta": 42, "monto": 5.00, "referencia": "REC-1763209800123" }
 // Response 200
 {
-  "tarjetaId": "10000000-0000-4000-8000-000000000001",
+  "idTarjeta": 42,
   "saldoAnterior": 10.00,
   "montoRecargado": 5.00,
   "saldoNuevo": 15.00
 }
 ```
 
-Efecto: suma el saldo y publica `SaldoActualizado`. **No es idempotente.**
+Efecto: suma el saldo y guarda `SaldoActualizado` en el outbox, en la misma transacción.
 
-Códigos: 200, 400, 401 (sin clave o incorrecta y sin token), 403 (token válido pero sin la clave), 404, 409, 422 (tarjeta no activa).
+**Idempotente por `referencia`:** si recargas-service reintenta con la misma `referencia`, no se acredita otra vez y se responde 200 con el mismo resultado. Si la `referencia` ya se usó con otra tarjeta, responde 422.
+
+Códigos: 200, 400, 401 (sin clave o incorrecta y sin token), 403 (token válido pero sin la clave), 404, 409, 422 (tarjeta no activa o vencida, o referencia de otra tarjeta).
 
 La ruta anterior `POST /api/tarjetas/acreditar` ya no existe.
 
 ## 5. Errores
 
-401 y 403:
+Todos los errores usan el mismo formato:
 
 ```json
 {
-  "codigo": "NO_AUTENTICADO",
-  "mensaje": "Token ausente, vencido o inválido",
+  "codigo": "SALDO_INSUFICIENTE",
+  "mensaje": "Saldo insuficiente: saldo 0.10, requerido 0.35",
   "timestamp": "2026-11-15T12:30:00Z",
-  "ruta": "/api/tarjetas"
+  "ruta": "/api/tarjetas/3849561294731028/usos"
 }
 ```
 
-`codigo`: `NO_AUTENTICADO` (401) o `ACCESO_DENEGADO` (403).
-
-400 de validación, 404, 409 y 422 usan todavía otro formato:
-
-```json
-{ "timestamp": "2026-11-15T12:30:00.123", "status": 422, "error": "Saldo insuficiente: saldo 0.10, requerido 0.35" }
-```
-
-Un JSON mal formado o un UUID inválido devuelven el error 400 estándar de Spring Boot.
+| HTTP | `codigo` |
+|---|---|
+| 400 | `VALIDACION` (campos inválidos, JSON mal formado, identificador inválido, parámetro faltante) |
+| 401 | `NO_AUTENTICADO` |
+| 403 | `ACCESO_DENEGADO` |
+| 404 | `TARJETA_NO_ENCONTRADA`, `NO_ENCONTRADO` (ruta inexistente) |
+| 405 | `METODO_NO_PERMITIDO` |
+| 409 | `CONFLICTO_CONCURRENCIA`, `OPERACION_DUPLICADA`, `TARJETA_YA_VINCULADA` |
+| 415 | `VALIDACION` (Content-Type no soportado) |
+| 422 | `SALDO_INSUFICIENTE`, `OPERACION_INVALIDA` |
+| 500 | `ERROR_INTERNO` |
+| 503 | `SERVICIO_NO_DISPONIBLE` |
 
 ## 6. Eventos
 
@@ -194,15 +257,9 @@ Exchange `transporte.eventos` (`topic`, durable) y sobre común. Detalle y `dato
 
 | Evento | Dirección | Routing key | Efecto |
 |---|---|---|---|
-| `SaldoActualizado` | Publica | `saldo.actualizado` | Informa cada recarga y pasaje |
+| `SaldoActualizado` | Publica | `saldo.actualizado` | Informa cada recarga y pasaje (por outbox) |
 | `BeneficioAprobado` | Consume | `beneficio.aprobado` | Aplica el descuento a la tarjeta `idTarjeta` |
 | `BeneficioVencido` | Consume | `beneficio.vencido` | Quita el descuento de la tarjeta `idTarjeta` |
 | `UsuarioDesactivado` | Consume | `usuario.desactivado` | Bloquea las tarjetas del usuario |
 
-## 7. Pendiente (acordado, todavía no implementado)
-
-| Tema | Hoy | Acordado |
-|---|---|---|
-| Identificadores y fechas | Llave primaria UUID más `idTarjeta` numérico, sin fechas | `BIGSERIAL` como llave, `fecha_emision` y `fecha_vencimiento` |
-| Familia | No se consulta | Consultar a familia-service si el usuario es titular |
-| Puerto | `8082` | `8083` |
+**Outbox.** `SaldoActualizado` no se envía a RabbitMQ dentro de la transacción. Se guarda en `outbox_evento` junto con el cambio de saldo, con `clave_idempotencia` única (`RECARGA:<referencia>` o `PASAJE:<idOperacion>`). Un proceso programado (`OUTBOX_INTERVALO_MS`, 2000 ms por defecto) publica los pendientes en orden y marca `publicado_en`. Si RabbitMQ no está disponible, el evento queda pendiente y se reintenta; el saldo no se pierde.

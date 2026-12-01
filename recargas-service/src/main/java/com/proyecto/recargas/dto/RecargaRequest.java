@@ -12,7 +12,7 @@ import java.util.UUID;
 public class RecargaRequest {
 
     @NotNull
-    private UUID tarjetaId;
+    private Long tarjetaId;
 
     @NotNull
     private UUID metodoPagoId;

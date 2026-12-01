@@ -22,28 +22,29 @@ public class ValidadorUsuario {
         this.client = client;
     }
 
-    /** Si no se puede comprobar, no se permite continuar. */
-    public void exigirActivo(UUID usuarioId, String autorizacion) {
+    public UUID exigirActivoPorCedula(String cedula, String autorizacion) {
         UsuarioResponse usuario;
         try {
-            usuario = client.obtener(usuarioId, autorizacion);
+            usuario = client.buscarPorCedula(cedula, autorizacion);
         } catch (FeignException.NotFound e) {
-            throw new ApiException(HttpStatus.NOT_FOUND, "USUARIO_NO_ENCONTRADO", "Usuario no encontrado");
+            throw new ApiException(HttpStatus.NOT_FOUND, "USUARIO_NO_ENCONTRADO",
+                    "No existe un usuario con esa cédula");
         } catch (FeignException e) {
             // caído, tiempo agotado, token rechazado, error interno o respuesta ilegible
-            throw noDisponible(usuarioId, e);
+            throw noDisponible(cedula, e);
         }
-        if (usuario == null || usuario.estado() == null) {
-            throw noDisponible(usuarioId, null);
+        if (usuario == null || usuario.id() == null || usuario.estado() == null) {
+            throw noDisponible(cedula, null);
         }
         if (!ACTIVO.equals(usuario.estado())) {
             throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "USUARIO_INACTIVO",
                     "El usuario no está activo");
         }
+        return usuario.id();
     }
 
-    private ApiException noDisponible(UUID usuarioId, Exception causa) {
-        log.error("No se pudo consultar el usuario {} en usuarios-service", usuarioId, causa);
+    private ApiException noDisponible(String cedula, Exception causa) {
+        log.error("No se pudo consultar la cédula {} en usuarios-service", cedula, causa);
         return new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "SERVICIO_NO_DISPONIBLE",
                 "No se pudo validar el usuario, intente más tarde");
     }

@@ -8,10 +8,12 @@ import com.proyecto.recargas.exception.LimiteMensualException;
 import com.proyecto.recargas.exception.OperacionInvalidaException;
 import com.proyecto.recargas.exception.RecursoNoEncontradoException;
 import com.proyecto.recargas.exception.ServicioNoDisponibleException;
+import com.proyecto.recargas.exception.TarjetaAjenaException;
 import com.proyecto.recargas.feign.AcreditarRequest;
 import com.proyecto.recargas.feign.FamiliaClient;
 import com.proyecto.recargas.feign.MiembroFamiliarResponse;
 import com.proyecto.recargas.feign.TarjetaClient;
+import com.proyecto.recargas.feign.TitularidadResponse;
 import com.proyecto.recargas.repository.MetodoPagoRepository;
 import com.proyecto.recargas.repository.RecargaRepository;
 import feign.FeignException;
@@ -57,6 +59,7 @@ public class RecargaService {
 
         // el límite depende del dueño de la tarjeta, no de quien paga
         UUID destino = consultarDueno(request.getTarjetaId());
+        exigirPropiaODeDependiente(destino, usuarioId, autorizacion);
         BigDecimal limite = destino == null ? null : consultarLimite(destino, autorizacion);
         if (limite == null) {
             return acreditarYGuardar(request, usuarioId, destino);
@@ -121,7 +124,7 @@ public class RecargaService {
                 .stream().map(this::toResponse).toList();
     }
 
-    private UUID consultarDueno(UUID tarjetaId) {
+    private UUID consultarDueno(Long tarjetaId) {
         try {
             return tarjetaClient.obtener(tarjetaId).idUsuario();
         } catch (FeignException.NotFound e) {
@@ -129,6 +132,22 @@ public class RecargaService {
         } catch (FeignException e) {
             throw new ServicioNoDisponibleException(
                     "No se pudo consultar la tarjeta; la recarga no se aplicó", e);
+        }
+    }
+
+    private void exigirPropiaODeDependiente(UUID destino, UUID usuarioId, String autorizacion) {
+        if (usuarioId.equals(destino)) {
+            return;
+        }
+        TitularidadResponse titularidad;
+        try {
+            titularidad = familiaClient.titularidad(usuarioId, autorizacion);
+        } catch (FeignException e) {
+            throw new ServicioNoDisponibleException(
+                    "No se pudo verificar la cuenta familiar; la recarga no se aplicó", e);
+        }
+        if (destino == null || titularidad == null || !titularidad.esTitularDe(destino)) {
+            throw new TarjetaAjenaException("La tarjeta no es suya ni de un dependiente de su cuenta familiar");
         }
     }
 

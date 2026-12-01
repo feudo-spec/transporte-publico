@@ -8,8 +8,6 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.UUID;
-
 /** Solo para otros servicios: exige la cabecera X-Internal-Key (ver SecurityConfig). */
 @RestController
 @RequestMapping("/internal/tarjetas")
@@ -18,9 +16,9 @@ public class InternoController {
 
     private final TarjetaService service;
 
-    @GetMapping("/{id}")
-    public TarjetaDuenoResponse consultar(@PathVariable UUID id) {
-        return service.consultarDueno(id);
+    @GetMapping("/{idTarjeta}")
+    public TarjetaDuenoResponse consultar(@PathVariable Long idTarjeta) {
+        return service.consultarDueno(idTarjeta);
     }
 
     @PostMapping("/acreditar")

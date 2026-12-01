@@ -6,7 +6,7 @@ spring:
     name: familia-service
 
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5436/familias_db}
+    url: ${DB_URL:jdbc:postgresql://localhost:5436/familia_db}
     username: ${DB_USER:postgres}
     password: ${DB_PASSWORD:postgres}
 

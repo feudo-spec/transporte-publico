@@ -22,7 +22,7 @@ public class Recarga {
     private UUID id;
 
     @Column(name = "tarjeta_id", nullable = false)
-    private UUID tarjetaId;
+    private Long tarjetaId;
 
     @Column(name = "usuario_id", nullable = false)
     private UUID usuarioId;

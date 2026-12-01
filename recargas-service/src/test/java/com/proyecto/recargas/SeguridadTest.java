@@ -9,6 +9,8 @@ import com.proyecto.recargas.entity.MetodoPago;
 import com.proyecto.recargas.entity.Recarga;
 import com.proyecto.recargas.feign.FamiliaClient;
 import com.proyecto.recargas.feign.TarjetaClient;
+import com.proyecto.recargas.feign.TarjetaDuenoResponse;
+import com.proyecto.recargas.feign.TitularidadResponse;
 import com.proyecto.recargas.repository.MetodoPagoRepository;
 import com.proyecto.recargas.repository.RecargaRepository;
 import com.proyecto.recargas.security.ErrorSeguridadHandler;
@@ -18,8 +20,8 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.cloud.openfeign.FeignAutoConfiguration;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
@@ -60,16 +62,16 @@ class SeguridadTest {
     @Autowired
     private MockMvc mvc;
 
-    @MockBean
+    @MockitoBean
     private RecargaRepository recargas;
 
-    @MockBean
+    @MockitoBean
     private MetodoPagoRepository metodos;
 
-    @MockBean
+    @MockitoBean
     private TarjetaClient tarjetas;
 
-    @MockBean
+    @MockitoBean
     private FamiliaClient familias;
 
     @Test
@@ -81,6 +83,32 @@ class SeguridadTest {
             mvc.perform(get(ruta).header("Authorization", token("otro", ANA, "USUARIO")))
                     .andExpect(status().isUnauthorized());
         }
+    }
+
+    @Test
+    void recargarTarjetaAjenaDevuelve403ConElFormatoDelContrato() throws Exception {
+        UUID metodo = UUID.randomUUID();
+        Long tarjeta = 42L;
+        when(metodos.findById(metodo)).thenReturn(Optional.of(
+                MetodoPago.builder().id(metodo).usuarioId(ANA).tipo("VISA").activo(true).build()));
+        when(tarjetas.obtener(tarjeta)).thenReturn(new TarjetaDuenoResponse(tarjeta, UUID.randomUUID(), "ACTIVA"));
+        when(familias.titularidad(any(), any())).thenReturn(new TitularidadResponse(ANA, false, null, List.of()));
+
+        mvc.perform(post("/api/recargas").header("Authorization", bearer(ANA, "USUARIO"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tarjetaId\": %d, \"metodoPagoId\": \"%s\", \"monto\": 5}"
+                                .formatted(tarjeta, metodo)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.codigo").value("TARJETA_AJENA"))
+                .andExpect(jsonPath("$.mensaje").exists())
+                .andExpect(jsonPath("$.timestamp").exists())
+                .andExpect(jsonPath("$.ruta").value("/api/recargas"));
+        verify(tarjetas, never()).acreditar(any());
+
+        mvc.perform(post("/api/recargas").header("Authorization", bearer(ANA, "USUARIO"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"monto\": 5}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.codigo").value("VALIDACION"));
     }
 
     @Test

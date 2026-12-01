@@ -11,7 +11,7 @@ import java.util.UUID;
 @Builder
 public class RecargaResponse {
     private UUID id;
-    private UUID tarjetaId;
+    private Long tarjetaId;
     private UUID usuarioId;
     private UUID metodoPagoId;
     private BigDecimal monto;

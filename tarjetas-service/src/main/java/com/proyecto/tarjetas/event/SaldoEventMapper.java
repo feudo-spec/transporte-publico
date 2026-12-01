@@ -13,16 +13,12 @@ public final class SaldoEventMapper {
 
     public static SaldoActualizadoDatos recarga(Tarjeta tarjeta, BigDecimal saldoAnterior,
                                                 BigDecimal monto, String referencia) {
-        UUID idOperacion = UUID.randomUUID();
-        String idReferencia = referencia == null || referencia.isBlank() ? idOperacion.toString() : referencia;
-        return new SaldoActualizadoDatos(idOperacion, tarjeta.getIdTarjeta(), tarjeta.getUsuarioId(),
-                "RECARGA", "CREDITO", monto, saldoAnterior, tarjeta.getSaldo(), idReferencia, null);
+        return new SaldoActualizadoDatos(UUID.randomUUID(), tarjeta.getIdTarjeta(), tarjeta.getUsuarioId(),
+                "RECARGA", "CREDITO", monto, saldoAnterior, tarjeta.getSaldo(), referencia, null);
     }
 
-    
-    public static SaldoActualizadoDatos pasaje(Tarjeta tarjeta, BigDecimal saldoAnterior,
+    public static SaldoActualizadoDatos pasaje(Tarjeta tarjeta, BigDecimal saldoAnterior, UUID idOperacion,
                                                SaldoActualizadoDatos.Pasaje pasaje) {
-        UUID idOperacion = UUID.randomUUID();
         return new SaldoActualizadoDatos(idOperacion, tarjeta.getIdTarjeta(), tarjeta.getUsuarioId(),
                 "PASAJE", "DEBITO", pasaje.montoCobrado(), saldoAnterior, tarjeta.getSaldo(),
                 idOperacion.toString(), pasaje);

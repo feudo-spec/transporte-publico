@@ -1,5 +1,7 @@
 package com.proyecto.recargas.service;
 
+import com.proyecto.recargas.feign.TitularidadResponse;
+import com.proyecto.recargas.exception.TarjetaAjenaException;
 import com.proyecto.recargas.dto.RecargaRequest;
 import com.proyecto.recargas.dto.RecargaResponse;
 import com.proyecto.recargas.entity.MetodoPago;
@@ -33,7 +35,7 @@ class RecargaServiceTest {
 
     private static final UUID USUARIO = UUID.randomUUID();
     private static final UUID METODO = UUID.randomUUID();
-    private static final UUID TARJETA = UUID.randomUUID();
+    private static final Long TARJETA = 42L;
     private static final UUID DUENO = UUID.randomUUID();
     private static final String TOKEN = "Bearer abc";
 
@@ -50,6 +52,37 @@ class RecargaServiceTest {
         when(recargas.save(any(Recarga.class))).thenAnswer(i -> i.getArgument(0));
         when(tarjetas.obtener(TARJETA)).thenReturn(new TarjetaDuenoResponse(TARJETA, DUENO, "ACTIVA"));
         when(familias.miembro(DUENO, TOKEN)).thenReturn(new MiembroFamiliarResponse(false, null, null));
+        when(familias.titularidad(USUARIO, TOKEN))
+                .thenReturn(new TitularidadResponse(USUARIO, true, 1L, List.of(DUENO)));
+    }
+
+    @Test
+    void recargarUnaTarjetaPropiaNoConsultaLaCuentaFamiliar() {
+        when(tarjetas.obtener(TARJETA)).thenReturn(new TarjetaDuenoResponse(TARJETA, USUARIO, "ACTIVA"));
+        when(familias.miembro(USUARIO, TOKEN)).thenReturn(new MiembroFamiliarResponse(false, null, null));
+
+        service.recargar(request(), USUARIO, TOKEN);
+
+        verify(familias, never()).titularidad(any(), any());
+        verify(tarjetas).acreditar(any(AcreditarRequest.class));
+    }
+
+    @Test
+    void noRecargaTarjetasDeOtrosUsuarios() {
+        when(familias.titularidad(USUARIO, TOKEN))
+                .thenReturn(new TitularidadResponse(USUARIO, false, null, List.of()));
+
+        assertThrows(TarjetaAjenaException.class, () -> service.recargar(request(), USUARIO, TOKEN));
+        verify(tarjetas, never()).acreditar(any());
+        verifyNoInteractions(recargas);
+    }
+
+    @Test
+    void siNoSePuedeVerificarLaFamiliaNoRecarga() {
+        when(familias.titularidad(USUARIO, TOKEN)).thenThrow(mock(FeignException.class));
+
+        assertThrows(ServicioNoDisponibleException.class, () -> service.recargar(request(), USUARIO, TOKEN));
+        verify(tarjetas, never()).acreditar(any());
     }
 
     @Test

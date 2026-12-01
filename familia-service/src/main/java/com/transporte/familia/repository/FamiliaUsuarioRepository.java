@@ -11,7 +11,7 @@ public interface FamiliaUsuarioRepository extends JpaRepository<FamiliaUsuario, 
 
     List<FamiliaUsuario> findByFamiliaIdOrderById(Long familiaId);
 
-    Optional<FamiliaUsuario> findByUsuarioIdAndEsTitularTrue(UUID usuarioId);
+    Optional<FamiliaUsuario> findByUsuarioIdAndRolEnGrupo(UUID usuarioId, String rolEnGrupo);
 
     boolean existsByUsuarioId(UUID usuarioId);
 

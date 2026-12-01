@@ -8,6 +8,6 @@ import jakarta.validation.constraints.Size;
 public record CrearFamiliaRequest(
         @Schema(example = "Familia Pérez")
         @NotBlank(message = "El nombre es obligatorio")
-        @Size(max = 60, message = "El nombre admite hasta 60 caracteres")
+        @Size(max = 80, message = "El nombre admite hasta 80 caracteres")
         String nombre) {
 }

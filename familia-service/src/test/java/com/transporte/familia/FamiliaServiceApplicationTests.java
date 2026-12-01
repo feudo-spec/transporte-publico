@@ -69,6 +69,7 @@ class FamiliaServiceApplicationTests {
 
     /** usuarios-service falso: todos activos salvo los que una prueba configure en RESPUESTAS. */
     private static final Map<String, Respuesta> RESPUESTAS = new ConcurrentHashMap<>();
+    private static final Map<String, UUID> CEDULAS = new ConcurrentHashMap<>();
     private static final List<String> LLAMADAS = new CopyOnWriteArrayList<>();
     private static final HttpServer USUARIOS = iniciarUsuarios();
 
@@ -100,7 +101,7 @@ class FamiliaServiceApplicationTests {
         agregar(id, LUIS, ANA, "USUARIO").andExpect(status().isCreated());
 
         assertThat(LLAMADAS).hasSize(1);
-        assertThat(LLAMADAS.get(0)).startsWith("GET /internal/usuarios/" + LUIS + " Bearer ey");
+        assertThat(LLAMADAS.get(0)).startsWith("GET /internal/usuarios/cedula/" + cedula(LUIS) + " Bearer ey");
     }
 
     @Test
@@ -147,8 +148,14 @@ class FamiliaServiceApplicationTests {
     }
 
     private static String usuario(UUID id, String estado) {
-        return "{\"id\": \"" + id + "\", \"nombre\": \"Juan\", \"apellido\": \"Pérez\", "
-                + "\"correo\": \"juan@email.com\", \"estado\": \"" + estado + "\"}";
+        return "{\"idUsuario\": \"" + id + "\", \"cedula\": \"" + cedula(id) + "\", \"nombres\": \"Juan\", "
+                + "\"apellidos\": \"Pérez\", \"estado\": \"" + estado + "\"}";
+    }
+
+    private static String cedula(UUID id) {
+        String cedula = "8-" + Integer.toHexString(id.hashCode());
+        CEDULAS.put(cedula, id);
+        return cedula;
     }
 
     private static HttpServer iniciarUsuarios() {
@@ -158,9 +165,10 @@ class FamiliaServiceApplicationTests {
                 String ruta = intercambio.getRequestURI().getPath();
                 LLAMADAS.add(intercambio.getRequestMethod() + " " + ruta + " "
                         + intercambio.getRequestHeaders().getFirst("Authorization"));
-                String id = ruta.substring(ruta.lastIndexOf('/') + 1);
-                Respuesta respuesta = RESPUESTAS.getOrDefault(id,
-                        new Respuesta(200, usuario(UUID.fromString(id), "ACTIVO")));
+                UUID usuario = CEDULAS.get(ruta.substring(ruta.lastIndexOf('/') + 1));
+                Respuesta respuesta = usuario == null
+                        ? new Respuesta(404, "{}")
+                        : RESPUESTAS.getOrDefault(usuario.toString(), new Respuesta(200, usuario(usuario, "ACTIVO")));
                 byte[] cuerpo = respuesta.cuerpo().getBytes(StandardCharsets.UTF_8);
                 intercambio.getResponseHeaders().add("Content-Type", "application/json");
                 intercambio.sendResponseHeaders(respuesta.estado(), cuerpo.length);
@@ -184,6 +192,35 @@ class FamiliaServiceApplicationTests {
 
         crear(ANA).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.codigo").value("USUARIO_YA_EN_FAMILIA"));
+    }
+
+    @Test
+    void elMiembroGuardaParentescoRolYFechaDeAlta() throws Exception {
+        long id = idDe(crear(ANA));
+
+        agregar(id, LUIS, ANA, "USUARIO").andExpect(status().isCreated())
+                .andExpect(jsonPath("$.estado").value("ACTIVO"))
+                .andExpect(jsonPath("$.miembros[0].rolEnGrupo").value("TITULAR"))
+                .andExpect(jsonPath("$.miembros[0].parentesco").isEmpty())
+                .andExpect(jsonPath("$.miembros[1].usuarioId").value(LUIS.toString()))
+                .andExpect(jsonPath("$.miembros[1].rolEnGrupo").value("DEPENDIENTE"))
+                .andExpect(jsonPath("$.miembros[1].parentesco").value("HIJO"))
+                .andExpect(jsonPath("$.miembros[1].fechaAlta").exists());
+
+        pedir(json(post("/api/familias/" + id + "/miembros"),
+                "{\"cedula\": \"" + cedula(EXTRANO) + "\", \"parentesco\": \"PRIMO\", \"limiteMensualRecarga\": 30}"),
+                ANA, "USUARIO")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.codigo").value("VALIDACION"));
+    }
+
+    @Test
+    void unaCedulaQueNoExisteResponde404() throws Exception {
+        long id = idDe(crear(ANA));
+
+        pedir(json(post("/api/familias/" + id + "/miembros"),
+                "{\"cedula\": \"0-000-000\", \"parentesco\": \"HIJO\", \"limiteMensualRecarga\": 30}"),
+                ANA, "USUARIO")
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.codigo").value("USUARIO_NO_ENCONTRADO"));
     }
 
     @Test
@@ -256,7 +293,7 @@ class FamiliaServiceApplicationTests {
         long id = idDe(crear(ANA));
         for (String limite : List.of("null", "0.99", "500.01", "10.005")) {
             pedir(json(post("/api/familias/" + id + "/miembros"),
-                    "{\"usuarioId\": \"" + LUIS + "\", \"limiteMensualRecarga\": " + limite + "}"), ANA, "USUARIO")
+                    "{\"cedula\": \"" + cedula(LUIS) + "\", \"parentesco\": \"HIJO\", \"limiteMensualRecarga\": " + limite + "}"), ANA, "USUARIO")
                     .andExpect(status().isBadRequest());
         }
     }
@@ -403,7 +440,8 @@ class FamiliaServiceApplicationTests {
 
     private ResultActions agregar(long familia, UUID miembro, UUID solicitante, String rol) throws Exception {
         return pedir(json(post("/api/familias/" + familia + "/miembros"),
-                "{\"usuarioId\": \"" + miembro + "\", \"limiteMensualRecarga\": 30}"), solicitante, rol);
+                "{\"cedula\": \"" + cedula(miembro) + "\", \"parentesco\": \"HIJO\", \"limiteMensualRecarga\": 30}"),
+                solicitante, rol);
     }
 
     private long idDe(ResultActions resultado) throws Exception {

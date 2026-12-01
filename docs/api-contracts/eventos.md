@@ -30,7 +30,7 @@ Eventos de tarjetas-service. Este documento describe **lo que hace el código ho
 
 ## 3. SaldoActualizado — publica tarjetas-service
 
-Se publica después de confirmar la transacción, en cada recarga y cada pasaje.
+Se guarda en la tabla `outbox_evento` en la misma transacción que cambia el saldo, en cada recarga y cada pasaje, y un proceso programado lo publica después (ver abajo).
 
 `datos` de un pasaje (tarjeta con 30 % de descuento):
 
@@ -74,17 +74,17 @@ Se publica después de confirmar la transacción, en cada recarga y cada pasaje.
 
 | Campo | Regla |
 |---|---|
-| `idOperacion` | UUID nuevo por operación |
-| `idUsuario` | Dueño de la tarjeta |
+| `idOperacion` | Pasaje: el `idOperacion` que envía el validador. Recarga: UUID nuevo |
+| `idUsuario` | Dueño de la tarjeta. `null` si la tarjeta es anónima (sin vincular) |
 | `tipo` / `naturaleza` | `RECARGA` / `CREDITO` o `PASAJE` / `DEBITO` |
 | `monto` | Lo realmente aplicado al saldo (en un pasaje, igual a `montoCobrado`) |
-| `idReferencia` | Recarga: la referencia `REC-...` que envía recargas-service (si no llega, `idOperacion`). Pasaje: `idOperacion` |
+| `idReferencia` | Recarga: la `referencia` que envía recargas-service (obligatoria). Pasaje: `idOperacion` |
 | `pasaje` | `null` en las recargas |
 | `pasaje.sistema`, `pasaje.estacionRuta` | `null` si el validador no los envía |
 
 La propuesta original usaba `monto: 0.85` (la tarifa base) con un cobro de 0.59. Se publica el cobro para que `saldoAnterior - monto = saldoResultante`. **Por confirmar con transacciones-service.**
 
-Si RabbitMQ falla, el saldo queda confirmado, el error se registra en el log y **el evento se pierde** (no hay outbox).
+**Outbox.** Cada evento se guarda con una `clave_idempotencia` única (`RECARGA:<referencia>` o `PASAJE:<idOperacion>`), así que una recarga o un pasaje repetido no genera un segundo evento. El publicador envía los pendientes cada `OUTBOX_INTERVALO_MS` (2000 ms por defecto), en orden de creación, y marca `publicado_en`. Si RabbitMQ falla, el evento queda pendiente y se reintenta en la siguiente vuelta. Puede llegar más de una vez (si se cae justo después de enviarlo), así que el consumidor debe descartar `eventId` repetidos.
 
 ## 4. Eventos que consume tarjetas-service
 

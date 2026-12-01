@@ -46,6 +46,8 @@ public class SecurityConfig {
                                     esperada, recibida.getBytes(StandardCharsets.UTF_8)));
                         })
                         .requestMatchers(HttpMethod.POST, "/api/tarjetas/*/usos").hasRole("VALIDADOR")
+                        .requestMatchers(HttpMethod.POST, "/api/tarjetas/lotes", "/api/tarjetas/especiales")
+                        .hasRole("ADMINISTRADOR")
                         .requestMatchers("/api/**").hasAnyRole("USUARIO", "ADMINISTRADOR")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth -> oauth

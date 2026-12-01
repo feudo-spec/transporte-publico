@@ -46,7 +46,7 @@ public class FamiliaController {
     @Operation(summary = "Agregar un miembro (titular o administrador)")
     @ApiResponse(responseCode = "201", description = "Familia con el nuevo miembro")
     @ApiResponse(responseCode = "403", description = "No es el titular")
-    @ApiResponse(responseCode = "404", description = "La familia o el usuario no existen")
+    @ApiResponse(responseCode = "404", description = "La familia no existe o no hay un usuario con esa cédula")
     @ApiResponse(responseCode = "409", description = "El usuario ya pertenece a una familia")
     @ApiResponse(responseCode = "422", description = "El usuario no está activo")
     @ApiResponse(responseCode = "503", description = "No se pudo consultar usuarios-service")
@@ -55,7 +55,7 @@ public class FamiliaController {
     public FamiliaResponse agregarMiembro(@PathVariable Long id,
                                           @Valid @RequestBody AgregarMiembroRequest request,
                                           JwtAuthenticationToken token) {
-        return service.agregarMiembro(id, request.usuarioId(), request.limiteMensualRecarga(),
+        return service.agregarMiembro(id, request.cedula(), request.parentesco(), request.limiteMensualRecarga(),
                 usuario(token), esAdmin(token), "Bearer " + token.getToken().getTokenValue());
     }
 

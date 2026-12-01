@@ -1,6 +1,6 @@
 # familia-service — Contrato de API
 
-Servicio responsable de los grupos familiares: quién es el titular y quiénes son los miembros. Puerto `8087`. Base de datos: `familias_db`. Tablas: `familias` y `familia_usuarios`.
+Servicio responsable de los grupos familiares: quién es el titular y quiénes son los miembros. Puerto `8087`. Base de datos propia `familia_db` (PostgreSQL, puerto local 5436), creada con Flyway. Tablas según la Figura 2: `grupo_familiar` y `miembro_grupo`.
 
 Este documento describe **lo que hace el código hoy**, salvo donde se indica **pendiente**. Lo que todavía no existe está en la sección 8.
 
@@ -34,11 +34,18 @@ Rutas sin token: `/swagger-ui.html`, `/swagger-ui/**` y `/v3/api-docs/**`.
 {
   "id": 1,
   "nombre": "Familia Pérez",
+  "estado": "ACTIVO",
   "fechaCreacion": "2026-11-15T12:30:00Z",
   "titularId": "00000000-0000-4000-8000-000000000001",
   "miembros": [
-    { "id": 1, "usuarioId": "00000000-0000-4000-8000-000000000001", "esTitular": true, "limiteMensualRecarga": null },
-    { "id": 2, "usuarioId": "00000000-0000-4000-8000-000000000002", "esTitular": false, "limiteMensualRecarga": 30.00 }
+    {
+      "id": 1, "usuarioId": "00000000-0000-4000-8000-000000000001", "esTitular": true,
+      "rolEnGrupo": "TITULAR", "parentesco": null, "limiteMensualRecarga": null, "fechaAlta": "2026-11-15"
+    },
+    {
+      "id": 2, "usuarioId": "00000000-0000-4000-8000-000000000002", "esTitular": false,
+      "rolEnGrupo": "DEPENDIENTE", "parentesco": "HIJO", "limiteMensualRecarga": 30.00, "fechaAlta": "2026-11-16"
+    }
   ]
 }
 ```
@@ -48,7 +55,11 @@ Reglas:
 - Quien crea la familia queda como titular. El titular no se puede cambiar.
 - Un usuario pertenece a una sola familia, como titular o como miembro.
 - `miembros` incluye al titular y está ordenado por orden de ingreso.
+- `rolEnGrupo`: `TITULAR` o `DEPENDIENTE`. `esTitular` se mantiene por compatibilidad y equivale a `rolEnGrupo = TITULAR`.
+- `parentesco` (solo dependientes): `HIJO`, `CONYUGE`, `PADRE_MADRE`, `HERMANO` u `OTRO`. El titular tiene `null`.
+- `fechaAlta`: fecha (sin hora) en que entró al grupo.
 - Cada dependiente tiene un `limiteMensualRecarga`; el titular no tiene límite. Lo aplica recargas-service.
+- Los dependientes agregados antes de este cambio quedan con `parentesco: null`.
 
 ## 4. Endpoints
 
@@ -59,7 +70,7 @@ Reglas:
 { "nombre": "Familia Pérez" }
 ```
 
-`nombre` es obligatorio, de hasta 60 caracteres; se recortan los espacios de los extremos. El titular sale del token.
+`nombre` es obligatorio, de hasta 80 caracteres; se recortan los espacios de los extremos. El titular sale del token.
 
 Response **201**: la familia.
 
@@ -69,15 +80,21 @@ Códigos: 201, 400 `VALIDACION`, 401, 403, 409 `USUARIO_YA_EN_FAMILIA`.
 
 ```json
 // Request
-{ "usuarioId": "00000000-0000-4000-8000-000000000002", "limiteMensualRecarga": 30.00 }
+{ "cedula": "8-123-456", "parentesco": "HIJO", "limiteMensualRecarga": 30.00 }
 ```
 
-Agrega un miembro que no es titular. `limiteMensualRecarga` es obligatorio, entre 1.00 y 500.00, con hasta 2 decimales.
+Agrega un dependiente buscándolo por cédula en usuarios-service.
+
+| Campo | Regla |
+|---|---|
+| `cedula` | Obligatoria, hasta 20 caracteres |
+| `parentesco` | Obligatorio: `HIJO`, `CONYUGE`, `PADRE_MADRE`, `HERMANO` u `OTRO` |
+| `limiteMensualRecarga` | Obligatorio, entre 1.00 y 500.00, con hasta 2 decimales |
 
 Comprobaciones, en este orden:
 
 1. La familia existe y quien llama es su titular o un `ADMINISTRADOR`.
-2. El usuario existe en usuarios-service (sección 6).
+2. Existe un usuario con esa cédula en usuarios-service (sección 6).
 3. Su `estado` es `ACTIVO`.
 4. No pertenece ya a una familia.
 
@@ -90,7 +107,7 @@ Response **201**: la familia completa.
 | 401 | `NO_AUTENTICADO` | Sin token válido |
 | 403 | `ACCESO_DENEGADO` | No es el titular |
 | 404 | `FAMILIA_NO_ENCONTRADA` | La familia no existe |
-| 404 | `USUARIO_NO_ENCONTRADO` | usuarios-service respondió 404 |
+| 404 | `USUARIO_NO_ENCONTRADO` | No hay usuario con esa cédula |
 | 409 | `USUARIO_YA_EN_FAMILIA` | Ya pertenece a una familia |
 | 422 | `USUARIO_INACTIVO` | El estado no es `ACTIVO` |
 | 503 | `SERVICIO_NO_DISPONIBLE` | No se pudo comprobar el usuario; no se agrega |
@@ -181,23 +198,19 @@ Códigos: 200, 400, 401.
 
 ## 6. Comunicación con usuarios-service
 
-Mediante OpenFeign, a `USUARIOS_SERVICE_URL` (por defecto `http://localhost:8082`), **reenviando el token** de quien agrega el miembro. Tiempos de espera: 3 s para conectar y 5 s para leer.
-
-> **Pendiente en usuarios-service:** este endpoint **todavía no existe** (ver [usuarios-service.md](usuarios-service.md); hoy solo hay búsqueda interna por cédula). Hasta que se publique, no se pueden agregar miembros.
+Mediante OpenFeign, a `USUARIOS_SERVICE_URL` (por defecto `http://localhost:8082`), **reenviando el token** de quien agrega el miembro. Tiempos de espera: 3 s para conectar y 5 s para leer. Contrato en [usuarios-service.md](usuarios-service.md).
 
 ```
-GET /internal/usuarios/{usuarioId}
+GET /internal/usuarios/cedula/{cedula}
 Authorization: Bearer <accessToken>
 ```
 
 ```json
 // Response 200
-{ "id": "uuid", "nombre": "Juan", "apellido": "Pérez", "correo": "juan@email.com", "estado": "ACTIVO" }
-// Response 404
-{ "mensaje": "Usuario no encontrado" }
+{ "idUsuario": "uuid", "cedula": "8-123-456", "nombres": "Ana", "apellidos": "Pérez", "estado": "ACTIVO" }
 ```
 
-familia-service solo usa `estado`. Cualquier respuesta 404 se interpreta como usuario inexistente; otro error, un tiempo agotado o una respuesta sin `estado` producen 503.
+familia-service usa `idUsuario` (lo guarda como `id_usuario` del miembro) y `estado`. Un 404 se interpreta como cédula inexistente; otro error, un tiempo agotado o una respuesta sin `idUsuario` o sin `estado` producen 503.
 
 ## 7. Errores
 
@@ -228,7 +241,5 @@ Este servicio no publica ni consume eventos de RabbitMQ.
 
 | Tema | Hoy | Falta |
 |---|---|---|
-| Parentesco | No se guarda | `HIJO`, `CONYUGE`, `PADRE` u `OTRO` |
-| Alta de miembros | Por `usuarioId` | Por cédula |
 | Mi grupo | No existe | `GET /api/familias/mia` |
 | Actividad de un dependiente | No existe | `GET /api/familias/{id}/miembros/{usuarioId}/actividad` |
