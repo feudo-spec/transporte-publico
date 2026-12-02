@@ -14,7 +14,7 @@ import java.util.UUID;
 
 /** El usuario sale siempre del claim sub del token, nunca de la petición. */
 @RestController
-@RequestMapping("/api/metodos-pago")
+@RequestMapping("/api/recargas/metodos-pago")
 @RequiredArgsConstructor
 public class MetodoPagoController {
 
@@ -29,6 +29,12 @@ public class MetodoPagoController {
     @GetMapping
     public List<MetodoPagoResponse> listar(JwtAuthenticationToken token) {
         return service.listar(usuario(token), esAdmin(token));
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void eliminar(@PathVariable UUID id, JwtAuthenticationToken token) {
+        service.eliminar(id, usuario(token), esAdmin(token));
     }
 
     @GetMapping("/usuario/{usuarioId}")

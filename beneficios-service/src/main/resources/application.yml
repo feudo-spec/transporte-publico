@@ -26,6 +26,14 @@ spring:
       max-file-size: 5MB
       max-request-size: 6MB
 
+  cloud:
+    openfeign:
+      client:
+        config:
+          tarjetas-service:
+            connectTimeout: 3000
+            readTimeout: 5000
+
 jwt:
   secret: ${JWT_SECRET}
 

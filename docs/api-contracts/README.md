@@ -8,5 +8,5 @@
 | [tarjetas-service.md](tarjetas-service.md) | Tarjetas, saldo y cobro de pasajes |
 | [recargas-service.md](recargas-service.md) | Métodos de pago y recargas |
 | [eventos.md](eventos.md) | Eventos RabbitMQ de tarjetas y recargas |
-| [familia-service.md](familia-service.md) | Implementado: familias, titular, miembros y límite mensual de recarga |
-| [transacciones-service.md](transacciones-service.md) | Sin definir |
+| [familia-service.md](familia-service.md) | Familias, titular, miembros y límite mensual de recarga |
+| [transacciones-service.md](transacciones-service.md) | Historial de movimientos y pagos de pasaje |

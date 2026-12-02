@@ -1,45 +1,39 @@
 package com.transporte.beneficios.client;
 
 import com.transporte.beneficios.exception.ApiException;
+import feign.FeignException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientException;
 
 @Component
 public class TarjetaClient {
 
     private static final Logger log = LoggerFactory.getLogger(TarjetaClient.class);
 
-    private final RestClient tarjetasRestClient;
+    private final TarjetasApi api;
 
-    public TarjetaClient(RestClient tarjetasRestClient) {
-        this.tarjetasRestClient = tarjetasRestClient;
+    public TarjetaClient(TarjetasApi api) {
+        this.api = api;
     }
 
     // se reenvia el token del usuario para que tarjetas-service sepa quien pregunta
     public TarjetaInfo obtener(Long idTarjeta, String tokenUsuario) {
+        TarjetaInfo tarjeta;
         try {
-            TarjetaInfo tarjeta = tarjetasRestClient.get()
-                    .uri("/api/tarjetas/{id}", idTarjeta)
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenUsuario)
-                    .retrieve()
-                    .body(TarjetaInfo.class);
-            if (tarjeta == null) {
-                throw noDisponible(null);
-            }
-            return tarjeta;
-        } catch (HttpClientErrorException.NotFound ex) {
+            tarjeta = api.obtener(idTarjeta, "Bearer " + tokenUsuario);
+        } catch (FeignException.NotFound ex) {
             throw new ApiException(HttpStatus.NOT_FOUND, "TARJETA_NO_ENCONTRADA", "La tarjeta no existe");
-        } catch (HttpClientErrorException.Forbidden ex) {
+        } catch (FeignException.Forbidden ex) {
             throw new ApiException(HttpStatus.FORBIDDEN, "TARJETA_AJENA", "La tarjeta no pertenece al usuario");
-        } catch (RestClientException ex) {
+        } catch (FeignException ex) {
             throw noDisponible(ex);
         }
+        if (tarjeta == null) {
+            throw noDisponible(null);
+        }
+        return tarjeta;
     }
 
     private ApiException noDisponible(Exception causa) {

@@ -20,19 +20,20 @@ Cabecera `Authorization: Bearer <accessToken>`. El token lo emite auth-service (
 
 | Endpoint | Qué ve o hace |
 |---|---|
-| `POST /api/metodos-pago` | Crea un método a nombre del `sub` |
-| `GET /api/metodos-pago` | Usuario: los suyos. Administrador: todos |
-| `GET /api/metodos-pago/usuario/{usuarioId}` | El propio usuario o el administrador |
+| `POST /api/recargas/metodos-pago` | Crea un método a nombre del `sub` |
+| `GET /api/recargas/metodos-pago` | Usuario: los suyos activos. Administrador: todos |
+| `DELETE /api/recargas/metodos-pago/{id}` | El dueño del método o el administrador |
+| `GET /api/recargas/metodos-pago/usuario/{usuarioId}` | El propio usuario o el administrador |
 | `POST /api/recargas` | Recarga a nombre del `sub`, con un método propio, a una tarjeta propia o de un dependiente |
 | `GET /api/recargas` | Usuario: las suyas. Administrador: todas |
 | `GET /api/recargas/{id}` | Quien la hizo o el administrador |
-| `GET /api/recargas/usuario/{usuarioId}` | El propio usuario o el administrador |
+| `GET /api/recargas/usuario/{usuarioId}` | El propio usuario, el titular de su cuenta familiar o el administrador |
 
 Rutas sin token: `/swagger-ui.html`, `/swagger-ui/**` y `/v3/api-docs/**`.
 
 ## 3. Métodos de pago
 
-### POST /api/metodos-pago
+### POST /api/recargas/metodos-pago
 
 ```json
 // Request
@@ -59,13 +60,21 @@ El servicio no limita los valores de `tipo`.
 
 Códigos: 201, 400, 401, 403.
 
-### GET /api/metodos-pago
+### GET /api/recargas/metodos-pago
 
-Response **200**: lista de métodos de pago.
+Response **200**: lista de métodos de pago. El usuario solo ve los activos; el administrador, todos.
 
 Códigos: 200, 401, 403.
 
-### GET /api/metodos-pago/usuario/{usuarioId}
+### DELETE /api/recargas/metodos-pago/{id}
+
+Elimina el método de pago: queda con `activo: false`, porque las recargas hechas con él siguen apuntando a él. Ya no se lista ni se puede usar para recargar. Eliminar uno que ya estaba inactivo también responde 204.
+
+Response **204** sin cuerpo.
+
+Códigos: 204, 400 (no es un UUID), 401, 403 (es de otro usuario), 404 `RECURSO_NO_ENCONTRADO`.
+
+### GET /api/recargas/metodos-pago/usuario/{usuarioId}
 
 Response **200**: lista de métodos del usuario.
 
@@ -147,7 +156,12 @@ Response **200**: la recarga. Códigos: 200, 400, 401, 403 (es de otro usuario),
 
 ### GET /api/recargas/usuario/{usuarioId}
 
-Response **200**: recargas del usuario, de la más reciente a la más antigua. Códigos: 200, 400, 401, 403.
+Response **200**: recargas del usuario, de la más reciente a la más antigua.
+
+- El propio usuario o el administrador: las recargas que hizo ese usuario.
+- El titular de su cuenta familiar: las que hizo el dependiente **y** las que se hicieron a las tarjetas del dependiente (por ejemplo, las del propio titular). Para saberlo consulta `GET /internal/familia/titular/{sub}` en familia-service.
+
+Códigos: 200, 400, 401, 403, 503 (familia-service no responde).
 
 ## 5. Comunicación con otros servicios
 
@@ -191,7 +205,7 @@ Authorization: Bearer <accessToken>
 -> { "usuarioId": "uuid", "esTitular": true, "familiaId": 1, "dependientes": ["uuid", "..."] }
 ```
 
-El segundo solo se llama si la tarjeta no es del usuario. Si familia-service no responde, la recarga se rechaza con 503.
+El segundo se llama al recargar una tarjeta que no es del usuario, y al consultar las recargas de otro usuario. Si familia-service no responde, la recarga se rechaza con 503.
 
 ## 6. Errores
 

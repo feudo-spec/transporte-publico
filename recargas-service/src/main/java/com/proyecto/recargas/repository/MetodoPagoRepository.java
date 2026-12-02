@@ -9,4 +9,6 @@ import java.util.UUID;
 public interface MetodoPagoRepository extends JpaRepository<MetodoPago, UUID> {
 
     List<MetodoPago> findByUsuarioId(UUID usuarioId);
+
+    List<MetodoPago> findByUsuarioIdAndActivoTrue(UUID usuarioId);
 }

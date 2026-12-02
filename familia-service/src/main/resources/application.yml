@@ -29,3 +29,9 @@ usuarios-service:
 jwt:
   # el mismo secreto que usa auth-service
   secret: ${JWT_SECRET}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus

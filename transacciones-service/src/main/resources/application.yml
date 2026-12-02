@@ -1,0 +1,48 @@
+server:
+  port: ${SERVER_PORT:8085}
+
+spring:
+  application:
+    name: transacciones-service
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5439/transacciones_db}
+    username: ${DB_USER:postgres}
+    password: ${DB_PASSWORD:postgres}
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    listener:
+      simple:
+        default-requeue-rejected: false
+
+  cloud:
+    openfeign:
+      client:
+        config:
+          tarjetas-service:
+            connectTimeout: 3000
+            readTimeout: 5000
+
+tarjetas-service:
+  url: ${TARJETAS_SERVICE_URL:http://localhost:8083}
+
+transacciones:
+  zona-horaria: America/Panama
+
+jwt:
+  secret: ${JWT_SECRET}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus

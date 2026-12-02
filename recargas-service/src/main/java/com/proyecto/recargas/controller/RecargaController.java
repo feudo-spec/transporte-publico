@@ -38,7 +38,8 @@ public class RecargaController {
 
     @GetMapping("/usuario/{usuarioId}")
     public List<RecargaResponse> listarPorUsuario(@PathVariable UUID usuarioId, JwtAuthenticationToken token) {
-        return service.listarPorUsuario(usuarioId, usuario(token), esAdmin(token));
+        return service.listarPorUsuario(usuarioId, usuario(token), esAdmin(token),
+                "Bearer " + token.getToken().getTokenValue());
     }
 
     private static UUID usuario(JwtAuthenticationToken token) {

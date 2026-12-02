@@ -27,6 +27,14 @@ spring:
     show-sql: true
     open-in-view: false
 
+  cloud:
+    openfeign:
+      client:
+        config:
+          familia-service:
+            connectTimeout: 3000
+            readTimeout: 5000
+
 jwt:
   secret: ${JWT_SECRET}
 
@@ -39,3 +47,9 @@ familia-service:
 outbox:
   # cada cuanto se revisan los eventos pendientes de publicar
   intervalo-ms: ${OUTBOX_INTERVALO_MS:2000}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus

@@ -14,6 +14,8 @@ public interface RecargaRepository extends JpaRepository<Recarga, UUID> {
 
     List<Recarga> findByUsuarioIdOrderByFechaRecargaDesc(UUID usuarioId);
 
+    List<Recarga> findByUsuarioIdOrUsuarioDestinoIdOrderByFechaRecargaDesc(UUID usuarioId, UUID usuarioDestinoId);
+
     /** Recargas aprobadas a las tarjetas de un usuario desde una fecha, pague quien pague. */
     @Query("select coalesce(sum(r.monto), 0) from Recarga r "
             + "where r.usuarioDestinoId = :usuario and r.estado = 'APROBADA' and r.fechaRecarga >= :desde")
