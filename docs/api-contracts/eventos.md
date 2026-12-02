@@ -82,7 +82,7 @@ Se guarda en la tabla `outbox_evento` en la misma transacción que cambia el sal
 | `pasaje` | `null` en las recargas |
 | `pasaje.sistema`, `pasaje.estacionRuta` | `null` si el validador no los envía |
 
-La propuesta original usaba `monto: 0.85` (la tarifa base) con un cobro de 0.59. Se publica el cobro para que `saldoAnterior - monto = saldoResultante`. **Por confirmar con transacciones-service.**
+En un pasaje, `monto` es el cobro (0.59) y no la tarifa base (0.85), para que `saldoAnterior - monto = saldoResultante`. transacciones-service guarda la tarifa base desde `pasaje.tarifaBase`.
 
 **Outbox.** Cada evento se guarda con una `clave_idempotencia` única (`RECARGA:<referencia>` o `PASAJE:<idOperacion>`), así que una recarga o un pasaje repetido no genera un segundo evento. El publicador envía los pendientes cada `OUTBOX_INTERVALO_MS` (2000 ms por defecto), en orden de creación, y marca `publicado_en`. Si RabbitMQ falla, el evento queda pendiente y se reintenta en la siguiente vuelta. Puede llegar más de una vez (si se cae justo después de enviarlo), así que el consumidor debe descartar `eventId` repetidos.
 

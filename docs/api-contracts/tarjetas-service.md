@@ -170,7 +170,7 @@ Cobra un pasaje. `{numero}` es el número impreso de la tarjeta (vinculada o an�
 }
 ```
 
-`idOperacion` es obligatorio (UUID). `sistema`: `METRO` o `METROBUS`. `estacionRuta`: hasta 100 caracteres.
+`idOperacion` es obligatorio (UUID). `sistema`: `METRO` o `METROBUS`. `estacionRuta`: hasta 80 caracteres.
 
 Efecto: descuenta el saldo y guarda el evento `SaldoActualizado` en `outbox_evento` en la misma transacción (ver sección 6).
 

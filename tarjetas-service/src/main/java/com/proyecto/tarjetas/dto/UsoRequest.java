@@ -24,6 +24,6 @@ public class UsoRequest {
     @Pattern(regexp = "METRO|METROBUS", message = "debe ser METRO o METROBUS")
     private String sistema;
 
-    @Size(max = 100)
+    @Size(max = 80)
     private String estacionRuta;
 }

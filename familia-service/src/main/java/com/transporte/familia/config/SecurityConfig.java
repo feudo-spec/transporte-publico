@@ -24,6 +24,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // sin esto, un error 500 se convertiría en 401 al pasar por /error
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                        .requestMatchers("/actuator/health", "/actuator/prometheus").permitAll()
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         // la Gateway no expone /internal; lo llaman otros servicios con el token del usuario
                         .requestMatchers("/internal/**").authenticated()

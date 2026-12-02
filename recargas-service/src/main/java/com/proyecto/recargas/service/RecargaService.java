@@ -116,12 +116,27 @@ public class RecargaService {
         return toResponse(recarga);
     }
 
-    public List<RecargaResponse> listarPorUsuario(UUID usuarioId, UUID solicitante, boolean admin) {
-        if (!admin && !usuarioId.equals(solicitante)) {
+    // el titular ve las recargas que hizo su dependiente y las que se hicieron a sus tarjetas
+    public List<RecargaResponse> listarPorUsuario(UUID usuarioId, UUID solicitante, boolean admin,
+                                                  String autorizacion) {
+        List<Recarga> recargas;
+        if (admin || usuarioId.equals(solicitante)) {
+            recargas = recargaRepository.findByUsuarioIdOrderByFechaRecargaDesc(usuarioId);
+        } else if (esTitularDe(solicitante, usuarioId, autorizacion)) {
+            recargas = recargaRepository.findByUsuarioIdOrUsuarioDestinoIdOrderByFechaRecargaDesc(usuarioId, usuarioId);
+        } else {
             throw new AccessDeniedException("No puede consultar recargas de otro usuario");
         }
-        return recargaRepository.findByUsuarioIdOrderByFechaRecargaDesc(usuarioId)
-                .stream().map(this::toResponse).toList();
+        return recargas.stream().map(this::toResponse).toList();
+    }
+
+    private boolean esTitularDe(UUID titular, UUID dependiente, String autorizacion) {
+        try {
+            TitularidadResponse titularidad = familiaClient.titularidad(titular, autorizacion);
+            return titularidad != null && titularidad.esTitularDe(dependiente);
+        } catch (FeignException e) {
+            throw new ServicioNoDisponibleException("No se pudo verificar la cuenta familiar", e);
+        }
     }
 
     private UUID consultarDueno(Long tarjetaId) {

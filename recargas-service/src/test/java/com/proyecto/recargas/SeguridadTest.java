@@ -38,6 +38,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.anyString;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
@@ -76,7 +79,7 @@ class SeguridadTest {
 
     @Test
     void sinTokenOConOtroEmisorDevuelve401() throws Exception {
-        for (String ruta : List.of("/api/recargas", "/api/metodos-pago")) {
+        for (String ruta : List.of("/api/recargas", "/api/recargas/metodos-pago")) {
             mvc.perform(get(ruta))
                     .andExpect(status().isUnauthorized())
                     .andExpect(jsonPath("$.codigo").value("NO_AUTENTICADO"));
@@ -122,7 +125,7 @@ class SeguridadTest {
         when(metodos.saveAndFlush(any(MetodoPago.class))).thenAnswer(i -> i.getArgument(0));
         String cuerpo = "{\"usuarioId\": \"%s\", \"tipo\": \"visa\"}".formatted(UUID.randomUUID());
 
-        mvc.perform(post("/api/metodos-pago").header("Authorization", bearer(ANA, "USUARIO"))
+        mvc.perform(post("/api/recargas/metodos-pago").header("Authorization", bearer(ANA, "USUARIO"))
                         .contentType(MediaType.APPLICATION_JSON).content(cuerpo))
                 .andExpect(status().isCreated());
 
@@ -135,16 +138,16 @@ class SeguridadTest {
     void elUsuarioListaSoloLoSuyoYElAdministradorTodo() throws Exception {
         mvc.perform(get("/api/recargas").header("Authorization", bearer(ANA, "USUARIO")))
                 .andExpect(status().isOk());
-        mvc.perform(get("/api/metodos-pago").header("Authorization", bearer(ANA, "USUARIO")))
+        mvc.perform(get("/api/recargas/metodos-pago").header("Authorization", bearer(ANA, "USUARIO")))
                 .andExpect(status().isOk());
         verify(recargas).findByUsuarioIdOrderByFechaRecargaDesc(ANA);
-        verify(metodos).findByUsuarioId(ANA);
+        verify(metodos).findByUsuarioIdAndActivoTrue(ANA);
         verify(recargas, never()).findAll();
         verify(metodos, never()).findAll();
 
         String admin = bearer(UUID.randomUUID(), "ADMINISTRADOR");
         mvc.perform(get("/api/recargas").header("Authorization", admin)).andExpect(status().isOk());
-        mvc.perform(get("/api/metodos-pago").header("Authorization", admin)).andExpect(status().isOk());
+        mvc.perform(get("/api/recargas/metodos-pago").header("Authorization", admin)).andExpect(status().isOk());
         verify(recargas).findAll();
         verify(metodos).findAll();
     }
@@ -156,13 +159,41 @@ class SeguridadTest {
         String otro = bearer(UUID.randomUUID(), "USUARIO");
 
         for (String ruta : List.of("/api/recargas/" + id, "/api/recargas/usuario/" + ANA,
-                "/api/metodos-pago/usuario/" + ANA)) {
+                "/api/recargas/metodos-pago/usuario/" + ANA)) {
             mvc.perform(get(ruta).header("Authorization", otro))
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.codigo").value("ACCESO_DENEGADO"));
             mvc.perform(get(ruta).header("Authorization", bearer(ANA, "USUARIO")))
                     .andExpect(status().isOk());
         }
+    }
+
+    @Test
+    void elTitularVeLasRecargasDeSuDependiente() throws Exception {
+        UUID titular = UUID.randomUUID();
+        when(familias.titularidad(eq(titular), anyString()))
+                .thenReturn(new TitularidadResponse(titular, true, 1L, List.of(ANA)));
+
+        mvc.perform(get("/api/recargas/usuario/" + ANA).header("Authorization", bearer(titular, "USUARIO")))
+                .andExpect(status().isOk());
+
+        verify(recargas).findByUsuarioIdOrUsuarioDestinoIdOrderByFechaRecargaDesc(ANA, ANA);
+    }
+
+    @Test
+    void elDuenoEliminaSuMetodoDePagoYQuedaInactivo() throws Exception {
+        UUID id = UUID.randomUUID();
+        MetodoPago metodo = MetodoPago.builder().id(id).usuarioId(ANA).tipo("VISA").activo(true).build();
+        when(metodos.findById(id)).thenReturn(Optional.of(metodo));
+
+        mvc.perform(delete("/api/recargas/metodos-pago/" + id).header("Authorization", bearer(UUID.randomUUID(), "USUARIO")))
+                .andExpect(status().isForbidden());
+        mvc.perform(delete("/api/recargas/metodos-pago/" + id).header("Authorization", bearer(ANA, "USUARIO")))
+                .andExpect(status().isNoContent());
+        assertEquals(false, metodo.getActivo());
+        mvc.perform(delete("/api/recargas/metodos-pago/" + UUID.randomUUID()).header("Authorization", bearer(ANA, "USUARIO")))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.codigo").value("RECURSO_NO_ENCONTRADO"));
     }
 
     private static String bearer(UUID sub, String rol) {
