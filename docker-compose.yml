@@ -1,0 +1,208 @@
+# sistema completo en una red interna; desde afuera solo se llega a la Gateway
+# los valores por defecto son solo para desarrollo, para cambiarlos copiar .env.example como .env
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      SERVICIOS_DB_PASSWORD: ${SERVICIOS_DB_PASSWORD:-servicios-solo-para-desarrollo}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/postgres/crear-bases.sh:/docker-entrypoint-initdb.d/crear-bases.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - interna
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - interna
+    restart: unless-stopped
+
+  auth-service:
+    build: ./auth-service
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/auth_db
+      DB_USER: auth_user
+      DB_PASSWORD: ${SERVICIOS_DB_PASSWORD:-servicios-solo-para-desarrollo}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      JWT_SECRET: ${JWT_SECRET:-secreto-solo-para-desarrollo-local-0123456789}
+      ADMIN_CORREO: ${ADMIN_CORREO:-admin@transporte.pa}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin#2026}
+      VALIDADOR_CLIENT_SECRET: ${VALIDADOR_CLIENT_SECRET:-Validador#2026}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - interna
+    restart: unless-stopped
+
+  usuarios-service:
+    build: ./usuarios-service
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/usuarios_db
+      DB_USER: usuarios_user
+      DB_PASSWORD: ${SERVICIOS_DB_PASSWORD:-servicios-solo-para-desarrollo}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      JWT_SECRET: ${JWT_SECRET:-secreto-solo-para-desarrollo-local-0123456789}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - interna
+    restart: unless-stopped
+
+  familia-service:
+    build: ./familia-service
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/familia_db
+      DB_USER: familia_user
+      DB_PASSWORD: ${SERVICIOS_DB_PASSWORD:-servicios-solo-para-desarrollo}
+      JWT_SECRET: ${JWT_SECRET:-secreto-solo-para-desarrollo-local-0123456789}
+      USUARIOS_SERVICE_URL: http://usuarios-service:8082
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - interna
+    restart: unless-stopped
+
+  tarjetas-service:
+    build: ./tarjetas-service
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/tarjetas_db
+      DB_USER: tarjetas_user
+      DB_PASSWORD: ${SERVICIOS_DB_PASSWORD:-servicios-solo-para-desarrollo}
+      RABBIT_HOST: rabbitmq
+      RABBIT_USER: ${RABBITMQ_USER:-guest}
+      RABBIT_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      JWT_SECRET: ${JWT_SECRET:-secreto-solo-para-desarrollo-local-0123456789}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-clave-interna-solo-para-desarrollo}
+      FAMILIA_SERVICE_URL: http://familia-service:8087
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - interna
+    restart: unless-stopped
+
+  recargas-service:
+    build: ./recargas-service
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/recargas_db
+      DB_USER: recargas_user
+      DB_PASSWORD: ${SERVICIOS_DB_PASSWORD:-servicios-solo-para-desarrollo}
+      JWT_SECRET: ${JWT_SECRET:-secreto-solo-para-desarrollo-local-0123456789}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-clave-interna-solo-para-desarrollo}
+      TARJETAS_SERVICE_URL: http://tarjetas-service:8083
+      FAMILIA_SERVICE_URL: http://familia-service:8087
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - interna
+    restart: unless-stopped
+
+  transacciones-service:
+    build: ./transacciones-service
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/transacciones_db
+      DB_USER: transacciones_user
+      DB_PASSWORD: ${SERVICIOS_DB_PASSWORD:-servicios-solo-para-desarrollo}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      JWT_SECRET: ${JWT_SECRET:-secreto-solo-para-desarrollo-local-0123456789}
+      TARJETAS_SERVICE_URL: http://tarjetas-service:8083
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - interna
+    restart: unless-stopped
+
+  beneficios-service:
+    build: ./beneficios-service
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/beneficios_db
+      DB_USER: beneficios_user
+      DB_PASSWORD: ${SERVICIOS_DB_PASSWORD:-servicios-solo-para-desarrollo}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      JWT_SECRET: ${JWT_SECRET:-secreto-solo-para-desarrollo-local-0123456789}
+      DOCUMENTOS_RUTA: /app/documentos
+      TARJETAS_URL: http://tarjetas-service:8083
+    volumes:
+      - beneficios_documentos:/app/documentos
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - interna
+    restart: unless-stopped
+
+  api-gateway:
+    build: ./api-gateway
+    environment:
+      JWT_SECRET: ${JWT_SECRET:-secreto-solo-para-desarrollo-local-0123456789}
+      AUTH_SERVICE_URL: http://auth-service:8081
+      USUARIOS_SERVICE_URL: http://usuarios-service:8082
+      TARJETAS_SERVICE_URL: http://tarjetas-service:8083
+      RECARGAS_SERVICE_URL: http://recargas-service:8084
+      TRANSACCIONES_SERVICE_URL: http://transacciones-service:8085
+      BENEFICIOS_SERVICE_URL: http://beneficios-service:8086
+      FAMILIA_SERVICE_URL: http://familia-service:8087
+      CORS_ORIGENES: ${CORS_ORIGENES:-http://localhost:5173,http://localhost}
+    ports:
+      - "8080:8080"
+    depends_on:
+      - auth-service
+      - usuarios-service
+      - familia-service
+      - tarjetas-service
+      - recargas-service
+      - transacciones-service
+      - beneficios-service
+    networks:
+      - interna
+    restart: unless-stopped
+
+networks:
+  interna:
+
+volumes:
+  pgdata:
+  rabbitmq_data:
+  beneficios_documentos:
