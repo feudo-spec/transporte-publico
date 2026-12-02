@@ -5,3 +5,23 @@ Plataforma web para la gestión de la tarjeta nacional de transporte público de
 Proyecto semestral de Lenguajes de Programación Maestría en Ciencias Computacionales, Universidad Tecnológica de Panamá, II Semestre 2026 Profesor: José Chiru
 
 Integrantes: Carlos Avilés · Didier Villalaz
+
+## Cómo levantar todo el sistema
+
+Requisito: Docker Desktop. Desde la raíz del repositorio:
+
+```bash
+docker compose up -d --build
+```
+
+Levanta la API Gateway, los 7 microservicios, PostgreSQL (una base y un usuario por servicio) y RabbitMQ en una red
+interna. Desde afuera solo se expone la Gateway en `http://localhost:8080`.
+
+Los valores por defecto son para desarrollo (administrador `admin@transporte.pa` / `Admin#2026`). Para cambiarlos,
+copiar `.env.example` como `.env` antes del primer arranque. Para borrar también los datos:
+
+```bash
+docker compose down -v
+```
+
+Si está corriendo el `docker-compose.dev.yml` de la Gateway hay que bajarlo antes, porque también usa el puerto 8080.
