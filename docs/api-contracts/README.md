@@ -2,6 +2,7 @@
 
 | Contrato | Contenido |
 |---|---|
+| [api-gateway.md](api-gateway.md) | Rutas, validación del token, límite de peticiones y CORS |
 | [auth-service.md](auth-service.md) | Registro, login, JWT, formato de error y sobre común de eventos |
 | [usuarios-service.md](usuarios-service.md) | Perfiles y desactivación de usuarios |
 | [beneficios-service.md](beneficios-service.md) | Tipos, solicitudes y beneficios asignados |
