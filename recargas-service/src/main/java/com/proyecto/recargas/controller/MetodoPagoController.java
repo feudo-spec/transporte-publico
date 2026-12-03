@@ -1,9 +1,7 @@
 package com.proyecto.recargas.controller;
 
-import com.proyecto.recargas.dto.MetodoPagoRequest;
 import com.proyecto.recargas.dto.MetodoPagoResponse;
 import com.proyecto.recargas.service.MetodoPagoService;
-import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -12,19 +10,16 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.UUID;
 
-/** El usuario sale siempre del claim sub del token, nunca de la petición. */
+/**
+ * Los métodos se crean solos con la cuenta PayPal con la que el usuario paga una recarga.
+ * El usuario sale siempre del claim sub del token, nunca de la petición.
+ */
 @RestController
 @RequestMapping("/api/recargas/metodos-pago")
 @RequiredArgsConstructor
 public class MetodoPagoController {
 
     private final MetodoPagoService service;
-
-    @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
-    public MetodoPagoResponse crear(@Valid @RequestBody MetodoPagoRequest request, JwtAuthenticationToken token) {
-        return service.crear(request, usuario(token));
-    }
 
     @GetMapping
     public List<MetodoPagoResponse> listar(JwtAuthenticationToken token) {
@@ -33,7 +28,7 @@ public class MetodoPagoController {
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void eliminar(@PathVariable UUID id, JwtAuthenticationToken token) {
+    public void eliminar(@PathVariable Long id, JwtAuthenticationToken token) {
         service.eliminar(id, usuario(token), esAdmin(token));
     }
 

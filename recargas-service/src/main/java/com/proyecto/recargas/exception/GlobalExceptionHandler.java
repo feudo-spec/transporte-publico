@@ -1,6 +1,7 @@
 package com.proyecto.recargas.exception;
 
 import com.proyecto.recargas.dto.ErrorResponse;
+import com.proyecto.recargas.pasarela.PasarelaNoDisponibleException;
 import feign.FeignException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
@@ -35,6 +36,17 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(LimiteMensualException.class)
     public ResponseEntity<ErrorResponse> limiteMensual(LimiteMensualException e, HttpServletRequest request) {
         return responder(HttpStatus.UNPROCESSABLE_ENTITY, "LIMITE_MENSUAL", e.getMessage(), request);
+    }
+
+    @ExceptionHandler(PagoRechazadoException.class)
+    public ResponseEntity<ErrorResponse> pagoRechazado(PagoRechazadoException e, HttpServletRequest request) {
+        return responder(HttpStatus.UNPROCESSABLE_ENTITY, "PAGO_RECHAZADO", e.getMessage(), request);
+    }
+
+    @ExceptionHandler(PasarelaNoDisponibleException.class)
+    public ResponseEntity<ErrorResponse> pasarela(PasarelaNoDisponibleException e, HttpServletRequest request) {
+        log.error(e.getMessage(), e);
+        return responder(HttpStatus.SERVICE_UNAVAILABLE, "SERVICIO_NO_DISPONIBLE", e.getMessage(), request);
     }
 
     @ExceptionHandler(TarjetaAjenaException.class)

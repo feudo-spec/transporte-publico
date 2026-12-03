@@ -37,6 +37,13 @@ tarjetas-service:
 familia-service:
   url: ${FAMILIA_SERVICE_URL:http://localhost:8087}
 
+paypal:
+  url: ${PAYPAL_URL:https://api-m.sandbox.paypal.com}
+  client-id: ${PAYPAL_CLIENT_ID:}
+  client-secret: ${PAYPAL_CLIENT_SECRET:}
+  moneda: USD
+  url-front: ${FRONTEND_URL:http://localhost:5173}
+
 jwt:
   secret: ${JWT_SECRET}
 

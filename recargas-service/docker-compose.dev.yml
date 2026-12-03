@@ -27,6 +27,9 @@ services:
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:-clave-interna-solo-para-desarrollo}
       TARJETAS_SERVICE_URL: ${TARJETAS_SERVICE_URL:-http://host.docker.internal:8083}
       FAMILIA_SERVICE_URL: ${FAMILIA_SERVICE_URL:-http://host.docker.internal:8087}
+      PAYPAL_CLIENT_ID: ${PAYPAL_CLIENT_ID:-}
+      PAYPAL_CLIENT_SECRET: ${PAYPAL_CLIENT_SECRET:-}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
     ports:
       - "8084:8084"
     extra_hosts:

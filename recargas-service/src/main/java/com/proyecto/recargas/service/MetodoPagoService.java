@@ -1,6 +1,5 @@
 package com.proyecto.recargas.service;
 
-import com.proyecto.recargas.dto.MetodoPagoRequest;
 import com.proyecto.recargas.dto.MetodoPagoResponse;
 import com.proyecto.recargas.entity.MetodoPago;
 import com.proyecto.recargas.exception.RecursoNoEncontradoException;
@@ -11,7 +10,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
 
 @Service
@@ -19,19 +17,6 @@ import java.util.UUID;
 public class MetodoPagoService {
 
     private final MetodoPagoRepository repository;
-
-    @Transactional
-    public MetodoPagoResponse crear(MetodoPagoRequest request, UUID usuarioId) {
-        MetodoPago metodo = MetodoPago.builder()
-                .usuarioId(usuarioId)
-                .tipo(request.getTipo().trim().toUpperCase(Locale.ROOT))
-                .alias(request.getAlias())
-                .referencia(request.getReferencia())
-                .activo(true)
-                .build();
-        // saveAndFlush: con ID UUID el INSERT se difiere y fechaCreacion saldría null en la respuesta.
-        return toResponse(repository.saveAndFlush(metodo));
-    }
 
     @Transactional(readOnly = true)
     public List<MetodoPagoResponse> listar(UUID usuarioId, boolean admin) {
@@ -47,9 +32,10 @@ public class MetodoPagoService {
         return repository.findByUsuarioId(usuarioId).stream().map(this::toResponse).toList();
     }
 
-    // se desactiva en vez de borrarlo porque las recargas hechas con el siguen apuntando a el
+    // se desactiva en vez de borrarlo porque las recargas hechas con el siguen apuntando a el;
+    // si vuelve a pagar con esa cuenta se activa otra vez
     @Transactional
-    public void eliminar(UUID id, UUID usuarioId, boolean admin) {
+    public void eliminar(Long id, UUID usuarioId, boolean admin) {
         MetodoPago metodo = repository.findById(id)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Método de pago no encontrado: id " + id));
         if (!admin && !metodo.getUsuarioId().equals(usuarioId)) {
@@ -64,7 +50,7 @@ public class MetodoPagoService {
                 .usuarioId(m.getUsuarioId())
                 .tipo(m.getTipo())
                 .alias(m.getAlias())
-                .referencia(m.getReferencia())
+                .ultimos4(m.getUltimos4())
                 .activo(m.getActivo())
                 .fechaCreacion(m.getFechaCreacion())
                 .build();

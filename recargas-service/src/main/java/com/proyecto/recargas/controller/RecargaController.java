@@ -2,10 +2,12 @@ package com.proyecto.recargas.controller;
 
 import com.proyecto.recargas.dto.RecargaRequest;
 import com.proyecto.recargas.dto.RecargaResponse;
+import com.proyecto.recargas.entity.Recarga;
 import com.proyecto.recargas.service.RecargaService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.*;
 
@@ -20,10 +22,24 @@ public class RecargaController {
 
     private final RecargaService service;
 
+    // queda PENDIENTE; el front manda al usuario a urlAprobacion para que apruebe el pago en PayPal
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public RecargaResponse recargar(@Valid @RequestBody RecargaRequest request, JwtAuthenticationToken token) {
         return service.recargar(request, usuario(token), "Bearer " + token.getToken().getTokenValue());
+    }
+
+    // 200 si quedo aprobada, 202 si sigue pendiente (no se aprobo todavia o tarjetas no respondio)
+    @PostMapping("/{id}/confirmar")
+    public ResponseEntity<RecargaResponse> confirmar(@PathVariable UUID id, JwtAuthenticationToken token) {
+        RecargaResponse recarga = service.confirmar(id, usuario(token), esAdmin(token));
+        HttpStatus status = Recarga.APROBADA.equals(recarga.getEstado()) ? HttpStatus.OK : HttpStatus.ACCEPTED;
+        return ResponseEntity.status(status).body(recarga);
+    }
+
+    @PostMapping("/{id}/cancelar")
+    public RecargaResponse cancelar(@PathVariable UUID id, JwtAuthenticationToken token) {
+        return service.cancelar(id, usuario(token), esAdmin(token));
     }
 
     @GetMapping

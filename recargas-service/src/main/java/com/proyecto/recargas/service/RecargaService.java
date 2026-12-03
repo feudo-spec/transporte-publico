@@ -2,19 +2,20 @@ package com.proyecto.recargas.service;
 
 import com.proyecto.recargas.dto.RecargaRequest;
 import com.proyecto.recargas.dto.RecargaResponse;
-import com.proyecto.recargas.entity.MetodoPago;
 import com.proyecto.recargas.entity.Recarga;
 import com.proyecto.recargas.exception.LimiteMensualException;
 import com.proyecto.recargas.exception.OperacionInvalidaException;
+import com.proyecto.recargas.exception.PagoRechazadoException;
 import com.proyecto.recargas.exception.RecursoNoEncontradoException;
 import com.proyecto.recargas.exception.ServicioNoDisponibleException;
 import com.proyecto.recargas.exception.TarjetaAjenaException;
-import com.proyecto.recargas.feign.AcreditarRequest;
 import com.proyecto.recargas.feign.FamiliaClient;
 import com.proyecto.recargas.feign.MiembroFamiliarResponse;
 import com.proyecto.recargas.feign.TarjetaClient;
 import com.proyecto.recargas.feign.TitularidadResponse;
-import com.proyecto.recargas.repository.MetodoPagoRepository;
+import com.proyecto.recargas.pasarela.OrdenCreada;
+import com.proyecto.recargas.pasarela.PasarelaNoDisponibleException;
+import com.proyecto.recargas.pasarela.PaypalClient;
 import com.proyecto.recargas.repository.RecargaRepository;
 import feign.FeignException;
 import lombok.RequiredArgsConstructor;
@@ -30,90 +31,111 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicLong;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class RecargaService {
 
-    private static final String APROBADA = "APROBADA";
     /** El mes del límite familiar se cuenta en hora de Panamá. */
     private static final ZoneId PANAMA = ZoneId.of("America/Panama");
 
     private final RecargaRepository recargaRepository;
-    private final MetodoPagoRepository metodoPagoRepository;
     private final TarjetaClient tarjetaClient;
     private final FamiliaClient familiaClient;
+    private final ProcesadorRecargas procesador;
+    private final PaypalClient paypal;
 
-    private final AtomicLong ultimaReferencia = new AtomicLong();
     // shortcut: bloqueo en memoria por dueño; solo protege el límite con una única instancia
     private final Map<UUID, Object> candados = new ConcurrentHashMap<>();
 
     /**
      * Sin @Transactional a propósito: no se mantiene una conexión de BD abierta durante
-     * la llamada remota, y el save() del repositorio ya es transaccional.
+     * las llamadas remotas (tarjetas, familia y PayPal), y el save() del repositorio ya es transaccional.
      */
     public RecargaResponse recargar(RecargaRequest request, UUID usuarioId, String autorizacion) {
-        validarMetodoPago(request, usuarioId);
-
         // el límite depende del dueño de la tarjeta, no de quien paga
         UUID destino = consultarDueno(request.getTarjetaId());
         exigirPropiaODeDependiente(destino, usuarioId, autorizacion);
         BigDecimal limite = destino == null ? null : consultarLimite(destino, autorizacion);
+
+        Recarga recarga;
         if (limite == null) {
-            return acreditarYGuardar(request, usuarioId, destino);
+            recarga = registrar(request, usuarioId, destino);
+        } else {
+            // revisar el límite y guardar la pendiente sin que otra recarga del mismo dueño se cuele
+            synchronized (candados.computeIfAbsent(destino, id -> new Object())) {
+                validarLimiteMensual(destino, request.getMonto(), limite);
+                recarga = registrar(request, usuarioId, destino);
+            }
         }
-        // sumar, acreditar y guardar sin que otra recarga del mismo dueño se cuele
-        synchronized (candados.computeIfAbsent(destino, id -> new Object())) {
-            validarLimiteMensual(destino, request.getMonto(), limite);
-            return acreditarYGuardar(request, usuarioId, destino);
-        }
-    }
 
-    private RecargaResponse acreditarYGuardar(RecargaRequest request, UUID usuarioId, UUID destino) {
-        // Pago simulado: se aprueba automáticamente.
-        String referencia = generarReferencia();
-
-        // shortcut: sin idempotencia ni estado PENDIENTE; si tarjetas-service acredita pero
-        // la respuesta o el guardado fallan, hay que conciliar a mano con estos logs.
-        log.info("Acreditando recarga {}: tarjeta {}, monto {}",
-                referencia, request.getTarjetaId(), request.getMonto());
-        tarjetaClient.acreditar(
-                new AcreditarRequest(request.getTarjetaId(), request.getMonto(), referencia));
-
-        Recarga recarga = Recarga.builder()
-                .tarjetaId(request.getTarjetaId())
-                .usuarioId(usuarioId)
-                .usuarioDestinoId(destino)
-                .metodoPagoId(request.getMetodoPagoId())
-                .monto(request.getMonto())
-                .estado(APROBADA)
-                .referenciaPago(referencia)
-                .build();
+        OrdenCreada orden;
         try {
-            return toResponse(recargaRepository.save(recarga));
-        } catch (RuntimeException e) {
-            log.error("Saldo acreditado pero NO registrado: recarga {}, tarjeta {}, monto {}",
-                    referencia, request.getTarjetaId(), request.getMonto(), e);
+            orden = paypal.crearOrden(recarga.getId(), recarga.getMonto());
+        } catch (PasarelaNoDisponibleException e) {
+            procesador.rechazar(recarga, "No se pudo crear el pago en PayPal");
             throw e;
         }
+        recarga.setIdOrdenPasarela(orden.id());
+        recargaRepository.save(recarga);
+        RecargaResponse respuesta = toResponse(recarga);
+        respuesta.setUrlAprobacion(orden.urlAprobacion());
+        return respuesta;
     }
 
-    public List<RecargaResponse> listar(UUID usuarioId, boolean admin) {
-        List<Recarga> recargas = admin
-                ? recargaRepository.findAll()
-                : recargaRepository.findByUsuarioIdOrderByFechaRecargaDesc(usuarioId);
-        return recargas.stream().map(this::toResponse).toList();
+    // el front la llama cuando PayPal devuelve al usuario despues de aprobar el pago
+    public RecargaResponse confirmar(UUID id, UUID usuarioId, boolean admin) {
+        Recarga recarga = buscarPropia(id, usuarioId, admin);
+        procesador.procesar(recarga);
+        if (Recarga.RECHAZADA.equals(recarga.getEstado())) {
+            throw new PagoRechazadoException(recarga.getMotivoRechazo());
+        }
+        return toResponse(recarga);
     }
 
-    public RecargaResponse obtenerPorId(UUID id, UUID usuarioId, boolean admin) {
+    public RecargaResponse cancelar(UUID id, UUID usuarioId, boolean admin) {
+        Recarga recarga = buscarPropia(id, usuarioId, admin);
+        if (Recarga.APROBADA.equals(recarga.getEstado()) || recarga.getReferenciaPasarela() != null) {
+            throw new OperacionInvalidaException("La recarga ya se cobró y no se puede cancelar");
+        }
+        if (Recarga.PENDIENTE.equals(recarga.getEstado())) {
+            procesador.rechazar(recarga, "Cancelada por el usuario en PayPal");
+        }
+        return toResponse(recarga);
+    }
+
+    private Recarga buscarPropia(UUID id, UUID usuarioId, boolean admin) {
         Recarga recarga = recargaRepository.findById(id)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Recarga no encontrada: id " + id));
         if (!admin && !recarga.getUsuarioId().equals(usuarioId)) {
             throw new AccessDeniedException("La recarga no pertenece al usuario");
         }
-        return toResponse(recarga);
+        return recarga;
+    }
+
+    private Recarga registrar(RecargaRequest request, UUID usuarioId, UUID destino) {
+        Recarga recarga = Recarga.builder()
+                .id(UUID.randomUUID())
+                .tarjetaId(request.getTarjetaId())
+                .usuarioId(usuarioId)
+                .usuarioDestinoId(destino)
+                .monto(request.getMonto())
+                .estado(Recarga.PENDIENTE)
+                .fechaSolicitud(LocalDateTime.now())
+                .build();
+        return recargaRepository.save(recarga);
+    }
+
+    public List<RecargaResponse> listar(UUID usuarioId, boolean admin) {
+        List<Recarga> recargas = admin
+                ? recargaRepository.findAllByOrderByFechaSolicitudDesc()
+                : recargaRepository.findByUsuarioIdOrderByFechaSolicitudDesc(usuarioId);
+        return recargas.stream().map(this::toResponse).toList();
+    }
+
+    public RecargaResponse obtenerPorId(UUID id, UUID usuarioId, boolean admin) {
+        return toResponse(buscarPropia(id, usuarioId, admin));
     }
 
     // el titular ve las recargas que hizo su dependiente y las que se hicieron a sus tarjetas
@@ -121,9 +143,9 @@ public class RecargaService {
                                                   String autorizacion) {
         List<Recarga> recargas;
         if (admin || usuarioId.equals(solicitante)) {
-            recargas = recargaRepository.findByUsuarioIdOrderByFechaRecargaDesc(usuarioId);
+            recargas = recargaRepository.findByUsuarioIdOrderByFechaSolicitudDesc(usuarioId);
         } else if (esTitularDe(solicitante, usuarioId, autorizacion)) {
-            recargas = recargaRepository.findByUsuarioIdOrUsuarioDestinoIdOrderByFechaRecargaDesc(usuarioId, usuarioId);
+            recargas = recargaRepository.findByUsuarioIdOrUsuarioDestinoIdOrderByFechaSolicitudDesc(usuarioId, usuarioId);
         } else {
             throw new AccessDeniedException("No puede consultar recargas de otro usuario");
         }
@@ -186,29 +208,10 @@ public class RecargaService {
         }
     }
 
-    /** Primer instante del mes en Panamá, en la zona de la JVM (la de fecha_recarga). */
+    /** Primer instante del mes en Panamá, en la zona de la JVM (la de fecha_solicitud). */
     static LocalDateTime inicioDelMes() {
         return LocalDateTime.ofInstant(
                 YearMonth.now(PANAMA).atDay(1).atStartOfDay(PANAMA).toInstant(), ZoneId.systemDefault());
-    }
-
-    private void validarMetodoPago(RecargaRequest request, UUID usuarioId) {
-        MetodoPago metodo = metodoPagoRepository.findById(request.getMetodoPagoId())
-                .orElseThrow(() -> new RecursoNoEncontradoException(
-                        "Método de pago no encontrado: id " + request.getMetodoPagoId()));
-        if (!metodo.getUsuarioId().equals(usuarioId)) {
-            throw new OperacionInvalidaException("El método de pago no pertenece al usuario");
-        }
-        if (!Boolean.TRUE.equals(metodo.getActivo())) {
-            throw new OperacionInvalidaException("El método de pago está inactivo");
-        }
-    }
-
-    /** REC-{epoch millis}; avanza 1 ms si dos recargas coinciden (válido con una sola instancia). */
-    private String generarReferencia() {
-        long valor = ultimaReferencia.updateAndGet(
-                anterior -> Math.max(anterior + 1, System.currentTimeMillis()));
-        return "REC-" + valor;
     }
 
     private RecargaResponse toResponse(Recarga r) {
@@ -219,8 +222,10 @@ public class RecargaService {
                 .metodoPagoId(r.getMetodoPagoId())
                 .monto(r.getMonto())
                 .estado(r.getEstado())
-                .referenciaPago(r.getReferenciaPago())
-                .fechaRecarga(r.getFechaRecarga())
+                .referenciaPasarela(r.getReferenciaPasarela())
+                .motivoRechazo(r.getMotivoRechazo())
+                .fechaSolicitud(r.getFechaSolicitud())
+                .fechaConfirmacion(r.getFechaConfirmacion())
                 .build();
     }
 }

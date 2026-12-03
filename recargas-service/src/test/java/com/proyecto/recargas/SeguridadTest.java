@@ -15,7 +15,11 @@ import com.proyecto.recargas.repository.MetodoPagoRepository;
 import com.proyecto.recargas.repository.RecargaRepository;
 import com.proyecto.recargas.security.ErrorSeguridadHandler;
 import com.proyecto.recargas.service.MetodoPagoService;
+import com.proyecto.recargas.service.ProcesadorRecargas;
 import com.proyecto.recargas.service.RecargaService;
+import com.proyecto.recargas.pasarela.PaypalClient;
+import com.proyecto.recargas.pasarela.OrdenCreada;
+import com.proyecto.recargas.feign.MiembroFamiliarResponse;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -77,6 +81,13 @@ class SeguridadTest {
     @MockitoBean
     private FamiliaClient familias;
 
+    @MockitoBean
+    private PaypalClient paypal;
+
+    @MockitoBean
+    private ProcesadorRecargas procesador;
+
+
     @Test
     void sinTokenOConOtroEmisorDevuelve401() throws Exception {
         for (String ruta : List.of("/api/recargas", "/api/recargas/metodos-pago")) {
@@ -90,17 +101,13 @@ class SeguridadTest {
 
     @Test
     void recargarTarjetaAjenaDevuelve403ConElFormatoDelContrato() throws Exception {
-        UUID metodo = UUID.randomUUID();
         Long tarjeta = 42L;
-        when(metodos.findById(metodo)).thenReturn(Optional.of(
-                MetodoPago.builder().id(metodo).usuarioId(ANA).tipo("VISA").activo(true).build()));
         when(tarjetas.obtener(tarjeta)).thenReturn(new TarjetaDuenoResponse(tarjeta, UUID.randomUUID(), "ACTIVA"));
         when(familias.titularidad(any(), any())).thenReturn(new TitularidadResponse(ANA, false, null, List.of()));
 
         mvc.perform(post("/api/recargas").header("Authorization", bearer(ANA, "USUARIO"))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"tarjetaId\": %d, \"metodoPagoId\": \"%s\", \"monto\": 5}"
-                                .formatted(tarjeta, metodo)))
+                        .content("{\"tarjetaId\": %d, \"monto\": 5}".formatted(tarjeta)))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.codigo").value("TARJETA_AJENA"))
                 .andExpect(jsonPath("$.mensaje").exists())
@@ -121,34 +128,20 @@ class SeguridadTest {
     }
 
     @Test
-    void elMetodoDePagoQuedaANombreDelTokenAunqueElCuerpoDigaOtro() throws Exception {
-        when(metodos.saveAndFlush(any(MetodoPago.class))).thenAnswer(i -> i.getArgument(0));
-        String cuerpo = "{\"usuarioId\": \"%s\", \"tipo\": \"visa\"}".formatted(UUID.randomUUID());
-
-        mvc.perform(post("/api/recargas/metodos-pago").header("Authorization", bearer(ANA, "USUARIO"))
-                        .contentType(MediaType.APPLICATION_JSON).content(cuerpo))
-                .andExpect(status().isCreated());
-
-        ArgumentCaptor<MetodoPago> guardado = ArgumentCaptor.forClass(MetodoPago.class);
-        verify(metodos).saveAndFlush(guardado.capture());
-        assertEquals(ANA, guardado.getValue().getUsuarioId());
-    }
-
-    @Test
     void elUsuarioListaSoloLoSuyoYElAdministradorTodo() throws Exception {
         mvc.perform(get("/api/recargas").header("Authorization", bearer(ANA, "USUARIO")))
                 .andExpect(status().isOk());
         mvc.perform(get("/api/recargas/metodos-pago").header("Authorization", bearer(ANA, "USUARIO")))
                 .andExpect(status().isOk());
-        verify(recargas).findByUsuarioIdOrderByFechaRecargaDesc(ANA);
+        verify(recargas).findByUsuarioIdOrderByFechaSolicitudDesc(ANA);
         verify(metodos).findByUsuarioIdAndActivoTrue(ANA);
-        verify(recargas, never()).findAll();
+        verify(recargas, never()).findAllByOrderByFechaSolicitudDesc();
         verify(metodos, never()).findAll();
 
         String admin = bearer(UUID.randomUUID(), "ADMINISTRADOR");
         mvc.perform(get("/api/recargas").header("Authorization", admin)).andExpect(status().isOk());
         mvc.perform(get("/api/recargas/metodos-pago").header("Authorization", admin)).andExpect(status().isOk());
-        verify(recargas).findAll();
+        verify(recargas).findAllByOrderByFechaSolicitudDesc();
         verify(metodos).findAll();
     }
 
@@ -177,13 +170,14 @@ class SeguridadTest {
         mvc.perform(get("/api/recargas/usuario/" + ANA).header("Authorization", bearer(titular, "USUARIO")))
                 .andExpect(status().isOk());
 
-        verify(recargas).findByUsuarioIdOrUsuarioDestinoIdOrderByFechaRecargaDesc(ANA, ANA);
+        verify(recargas).findByUsuarioIdOrUsuarioDestinoIdOrderByFechaSolicitudDesc(ANA, ANA);
     }
 
     @Test
     void elDuenoEliminaSuMetodoDePagoYQuedaInactivo() throws Exception {
-        UUID id = UUID.randomUUID();
-        MetodoPago metodo = MetodoPago.builder().id(id).usuarioId(ANA).tipo("VISA").activo(true).build();
+        Long id = 5L;
+        MetodoPago metodo = MetodoPago.builder().id(id).usuarioId(ANA).tipo("VISA").tokenPasarela("vault-5")
+                .activo(true).build();
         when(metodos.findById(id)).thenReturn(Optional.of(metodo));
 
         mvc.perform(delete("/api/recargas/metodos-pago/" + id).header("Authorization", bearer(UUID.randomUUID(), "USUARIO")))
@@ -191,9 +185,44 @@ class SeguridadTest {
         mvc.perform(delete("/api/recargas/metodos-pago/" + id).header("Authorization", bearer(ANA, "USUARIO")))
                 .andExpect(status().isNoContent());
         assertEquals(false, metodo.getActivo());
-        mvc.perform(delete("/api/recargas/metodos-pago/" + UUID.randomUUID()).header("Authorization", bearer(ANA, "USUARIO")))
+        mvc.perform(delete("/api/recargas/metodos-pago/99").header("Authorization", bearer(ANA, "USUARIO")))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.codigo").value("RECURSO_NO_ENCONTRADO"));
+    }
+
+    @Test
+    void crearDevuelve201ConElLinkYConfirmarDevuelve202Mientras() throws Exception {
+        when(tarjetas.obtener(42L)).thenReturn(new TarjetaDuenoResponse(42L, ANA, "ACTIVA"));
+        when(familias.miembro(any(), any())).thenReturn(new MiembroFamiliarResponse(false, null, null));
+        when(recargas.save(any(Recarga.class))).thenAnswer(i -> i.getArgument(0));
+        when(paypal.crearOrden(any(), any())).thenReturn(new OrdenCreada("ORDEN-1", "https://paypal/aprobar"));
+
+        mvc.perform(post("/api/recargas").header("Authorization", bearer(ANA, "USUARIO"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"tarjetaId\": 42, \"monto\": 5}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.estado").value("PENDIENTE"))
+                .andExpect(jsonPath("$.urlAprobacion").value("https://paypal/aprobar"));
+
+        UUID id = UUID.randomUUID();
+        Recarga pendiente = Recarga.builder().id(id).usuarioId(ANA).estado("PENDIENTE").build();
+        when(recargas.findById(id)).thenReturn(Optional.of(pendiente));
+        // el procesador simulado no cambia nada, asi que sigue pendiente
+        mvc.perform(post("/api/recargas/" + id + "/confirmar").header("Authorization", bearer(ANA, "USUARIO")))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.estado").value("PENDIENTE"));
+
+        doAnswer(i -> {
+            Recarga r = i.getArgument(0);
+            r.setEstado(Recarga.RECHAZADA);
+            r.setMotivoRechazo("Pago rechazado por PayPal");
+            return r;
+        }).when(procesador).procesar(any());
+        mvc.perform(post("/api/recargas/" + id + "/confirmar").header("Authorization", bearer(ANA, "USUARIO")))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.codigo").value("PAGO_RECHAZADO"));
+
+        mvc.perform(post("/api/recargas/" + id + "/confirmar").header("Authorization", bearer(UUID.randomUUID(), "USUARIO")))
+                .andExpect(status().isForbidden());
     }
 
     private static String bearer(UUID sub, String rol) {
