@@ -6,16 +6,12 @@ import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 
 import java.math.BigDecimal;
-import java.util.UUID;
 
 @Data
 public class RecargaRequest {
 
     @NotNull
     private Long tarjetaId;
-
-    @NotNull
-    private UUID metodoPagoId;
 
     @NotNull
     @DecimalMin("0.01")

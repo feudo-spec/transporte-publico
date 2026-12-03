@@ -123,6 +123,11 @@ services:
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:-clave-interna-solo-para-desarrollo}
       TARJETAS_SERVICE_URL: http://tarjetas-service:8083
       FAMILIA_SERVICE_URL: http://familia-service:8087
+      # sin estas dos no se pueden guardar tarjetas ni recargar; van en el .env de la raiz
+      PAYPAL_CLIENT_ID: ${PAYPAL_CLIENT_ID:-}
+      PAYPAL_CLIENT_SECRET: ${PAYPAL_CLIENT_SECRET:-}
+      # a donde PayPal devuelve al usuario despues de aprobar el pago
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
     depends_on:
       postgres:
         condition: service_healthy

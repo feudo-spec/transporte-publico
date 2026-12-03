@@ -9,11 +9,11 @@ import java.util.UUID;
 @Data
 @Builder
 public class MetodoPagoResponse {
-    private UUID id;
+    private Long id;
     private UUID usuarioId;
     private String tipo;
     private String alias;
-    private String referencia;
+    private String ultimos4;
     private Boolean activo;
     private LocalDateTime fechaCreacion;
 }

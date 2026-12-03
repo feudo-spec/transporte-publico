@@ -67,7 +67,7 @@ Se guarda en la tabla `outbox_evento` en la misma transacción que cambia el sal
   "monto": 5.00,
   "saldoAnterior": 4.41,
   "saldoResultante": 9.41,
-  "idReferencia": "REC-1763209800123",
+  "idReferencia": "3f2b8c1e-6a4d-4e2f-9b7a-1c5d8e9f0a12",
   "pasaje": null
 }
 ```

@@ -207,7 +207,7 @@ X-Internal-Key: <INTERNAL_API_KEY>
 
 ```json
 // Request: monto mínimo 0.01. referencia es obligatoria (hasta 50): el id de la recarga
-{ "idTarjeta": 42, "monto": 5.00, "referencia": "REC-1763209800123" }
+{ "idTarjeta": 42, "monto": 5.00, "referencia": "3f2b8c1e-6a4d-4e2f-9b7a-1c5d8e9f0a12" }
 // Response 200
 {
   "idTarjeta": 42,
