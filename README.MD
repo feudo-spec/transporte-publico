@@ -15,7 +15,8 @@ docker compose up -d --build
 ```
 
 Levanta la API Gateway, los 7 microservicios, PostgreSQL (una base y un usuario por servicio) y RabbitMQ en una red
-interna. Desde afuera solo se expone la Gateway en `http://localhost:8080`.
+interna. Desde afuera solo se expone la Gateway en `http://localhost:8080`. También levanta Prometheus y Grafana,
+accesibles únicamente desde la propia máquina (ver [Monitoreo](#monitoreo)).
 
 Los valores por defecto son para desarrollo (administrador `admin@transporte.pa` / `Admin#2026`). Para cambiarlos,
 copiar `.env.example` como `.env` antes del primer arranque. Para borrar también los datos:
@@ -25,3 +26,18 @@ docker compose down -v
 ```
 
 Si está corriendo el `docker-compose.dev.yml` de la Gateway hay que bajarlo antes, porque también usa el puerto 8080.
+
+## Monitoreo
+
+| Herramienta | Dirección | Uso |
+|---|---|---|
+| Grafana | `http://localhost:3000` (usuario `admin`, clave `admin`) | Tablero *Transporte Público - General* |
+| Prometheus | `http://localhost:9090` | Consultas y estado de los destinos en `/targets` |
+
+Prometheus lee cada 15 segundos `/actuator/prometheus` de la Gateway y de los 7 microservicios, además de las métricas
+de RabbitMQ. El tablero muestra qué servicios están arriba, peticiones, errores 5xx, latencia, memoria, CPU,
+conexiones a la base y colas de RabbitMQ.
+
+La configuración está en `infra/prometheus/` y `infra/grafana/`. El tablero se carga desde
+`infra/grafana/dashboards/`; para conservar un cambio hecho en la interfaz hay que exportar el JSON y reemplazar ese
+archivo.
