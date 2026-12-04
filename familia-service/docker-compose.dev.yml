@@ -25,6 +25,7 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:-postgres}
       JWT_SECRET: ${JWT_SECRET:-secreto-solo-para-desarrollo-local-0123456789}
       USUARIOS_SERVICE_URL: ${USUARIOS_SERVICE_URL:-http://host.docker.internal:8082}
+      RECARGAS_SERVICE_URL: ${RECARGAS_SERVICE_URL:-http://host.docker.internal:8084}
     ports:
       - "8087:8087"
     extra_hosts:

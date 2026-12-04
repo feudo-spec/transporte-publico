@@ -79,6 +79,8 @@ class FamiliaServiceApplicationTests {
     @DynamicPropertySource
     static void urlDeUsuarios(DynamicPropertyRegistry registry) {
         registry.add("usuarios-service.url", () -> "http://localhost:" + USUARIOS.getAddress().getPort());
+        // el mismo servidor falso responde tambien lo de recargas-service
+        registry.add("recargas-service.url", () -> "http://localhost:" + USUARIOS.getAddress().getPort());
     }
 
     @AfterAll
@@ -158,17 +160,42 @@ class FamiliaServiceApplicationTests {
         return cedula;
     }
 
+    private static List<UUID> ids(String consulta) {
+        // Feign manda el parametro repetido: ids=a&ids=b
+        return java.util.Arrays.stream(consulta.split("&"))
+                .flatMap(par -> java.util.Arrays.stream(par.substring(par.indexOf('=') + 1).split(",")))
+                .map(UUID::fromString).toList();
+    }
+
+    private static String listaUsuarios(String consulta) {
+        return ids(consulta).stream().map(id -> usuario(id, "ACTIVO"))
+                .collect(java.util.stream.Collectors.joining(",", "[", "]"));
+    }
+
+    private static String listaRecargado(String consulta) {
+        return ids(consulta).stream().map(id -> "{\"usuarioId\": \"" + id + "\", \"recargado\": 12.50}")
+                .collect(java.util.stream.Collectors.joining(",", "[", "]"));
+    }
+
     private static HttpServer iniciarUsuarios() {
         try {
             HttpServer servidor = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
             servidor.createContext("/", intercambio -> {
                 String ruta = intercambio.getRequestURI().getPath();
-                LLAMADAS.add(intercambio.getRequestMethod() + " " + ruta + " "
-                        + intercambio.getRequestHeaders().getFirst("Authorization"));
-                UUID usuario = CEDULAS.get(ruta.substring(ruta.lastIndexOf('/') + 1));
-                Respuesta respuesta = usuario == null
-                        ? new Respuesta(404, "{}")
-                        : RESPUESTAS.getOrDefault(usuario.toString(), new Respuesta(200, usuario(usuario, "ACTIVO")));
+                String consulta = intercambio.getRequestURI().getQuery();
+                LLAMADAS.add(intercambio.getRequestMethod() + " " + ruta + (consulta == null ? "" : "?" + consulta)
+                        + " " + intercambio.getRequestHeaders().getFirst("Authorization"));
+                Respuesta respuesta;
+                if (ruta.equals("/internal/usuarios")) {
+                    respuesta = RESPUESTAS.getOrDefault("usuarios", new Respuesta(200, listaUsuarios(consulta)));
+                } else if (ruta.equals("/internal/recargas/recargado-mes")) {
+                    respuesta = RESPUESTAS.getOrDefault("recargas", new Respuesta(200, listaRecargado(consulta)));
+                } else {
+                    UUID usuario = CEDULAS.get(ruta.substring(ruta.lastIndexOf('/') + 1));
+                    respuesta = usuario == null
+                            ? new Respuesta(404, "{}")
+                            : RESPUESTAS.getOrDefault(usuario.toString(), new Respuesta(200, usuario(usuario, "ACTIVO")));
+                }
                 byte[] cuerpo = respuesta.cuerpo().getBytes(StandardCharsets.UTF_8);
                 intercambio.getResponseHeaders().add("Content-Type", "application/json");
                 intercambio.sendResponseHeaders(respuesta.estado(), cuerpo.length);
@@ -180,6 +207,54 @@ class FamiliaServiceApplicationTests {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    @Test
+    void miaDevuelveLaFamiliaConNombreCedulaYRecargadoDelMes() throws Exception {
+        long id = idDe(crear(ANA));
+        agregar(id, LUIS, ANA, "USUARIO").andExpect(status().isCreated());
+        LLAMADAS.clear();
+
+        pedir(get("/api/familias/mia"), ANA, "USUARIO").andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id))
+                .andExpect(jsonPath("$.miembros.length()").value(2))
+                .andExpect(jsonPath("$.miembros[0].esTitular").value(true))
+                .andExpect(jsonPath("$.miembros[0].nombre").value("Juan Pérez"))
+                .andExpect(jsonPath("$.miembros[0].recargadoEsteMes").doesNotExist())
+                .andExpect(jsonPath("$.miembros[1].usuarioId").value(LUIS.toString()))
+                .andExpect(jsonPath("$.miembros[1].cedula").value(cedula(LUIS)))
+                .andExpect(jsonPath("$.miembros[1].limiteMensualRecarga").value(30))
+                .andExpect(jsonPath("$.miembros[1].recargadoEsteMes").value(12.5));
+
+        // a recargas solo se le preguntan los dependientes, y a los dos servicios con el token del usuario
+        assertThat(LLAMADAS).hasSize(2);
+        assertThat(LLAMADAS).anyMatch(l -> l.startsWith("GET /internal/recargas/recargado-mes?usuarios=" + LUIS + " Bearer ey"));
+        assertThat(LLAMADAS).anyMatch(l -> l.startsWith("GET /internal/usuarios?ids=") && l.contains(" Bearer ey"));
+    }
+
+    @Test
+    void miaParaQuienNoEsTitularDevuelve404() throws Exception {
+        long id = idDe(crear(ANA));
+        agregar(id, LUIS, ANA, "USUARIO").andExpect(status().isCreated());
+
+        for (UUID usuario : List.of(LUIS, EXTRANO)) {
+            pedir(get("/api/familias/mia"), usuario, "USUARIO").andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.codigo").value("NO_ES_TITULAR"));
+        }
+    }
+
+    @Test
+    void siUsuariosORecargasFallanMiaRespondeSinEsosDatos() throws Exception {
+        long id = idDe(crear(ANA));
+        agregar(id, LUIS, ANA, "USUARIO").andExpect(status().isCreated());
+        RESPUESTAS.put("usuarios", new Respuesta(500, "{}"));
+        RESPUESTAS.put("recargas", new Respuesta(503, "{}"));
+
+        pedir(get("/api/familias/mia"), ANA, "USUARIO").andExpect(status().isOk())
+                .andExpect(jsonPath("$.miembros.length()").value(2))
+                .andExpect(jsonPath("$.miembros[1].limiteMensualRecarga").value(30))
+                .andExpect(jsonPath("$.miembros[1].nombre").doesNotExist())
+                .andExpect(jsonPath("$.miembros[1].recargadoEsteMes").doesNotExist());
     }
 
     @Test

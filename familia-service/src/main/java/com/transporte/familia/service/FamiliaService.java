@@ -1,8 +1,10 @@
 package com.transporte.familia.service;
 
+import com.transporte.familia.client.DatosMiembros;
 import com.transporte.familia.client.ValidadorUsuario;
 import com.transporte.familia.dto.FamiliaResponse;
 import com.transporte.familia.dto.LimiteFamiliarResponse;
+import com.transporte.familia.dto.MiFamiliaResponse;
 import com.transporte.familia.dto.TitularidadResponse;
 import com.transporte.familia.entity.Familia;
 import com.transporte.familia.entity.FamiliaUsuario;
@@ -30,12 +32,14 @@ public class FamiliaService {
     private final FamiliaUsuarioRepository usuarios;
 
     private final ValidadorUsuario validadorUsuario;
+    private final DatosMiembros datosMiembros;
 
     public FamiliaService(FamiliaRepository familias, FamiliaUsuarioRepository usuarios,
-                          ValidadorUsuario validadorUsuario) {
+                          ValidadorUsuario validadorUsuario, DatosMiembros datosMiembros) {
         this.familias = familias;
         this.usuarios = usuarios;
         this.validadorUsuario = validadorUsuario;
+        this.datosMiembros = datosMiembros;
     }
 
     /** Quien crea la familia queda como su titular. */
@@ -119,6 +123,12 @@ public class FamiliaService {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NO_ES_TITULAR",
                         "El usuario no es titular de una familia"));
         return FamiliaResponse.de(buscar(familiaId), usuarios.findByFamiliaIdOrderById(familiaId));
+    }
+
+    // sin transaccion para no tener la conexion abierta mientras se consulta a usuarios y recargas
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public MiFamiliaResponse miFamilia(UUID usuarioId, String autorizacion) {
+        return datosMiembros.completar(obtenerPorTitular(usuarioId, usuarioId, false), autorizacion);
     }
 
     /** Para otros microservicios: responde siempre, sea o no titular. */

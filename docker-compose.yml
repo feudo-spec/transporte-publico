@@ -86,6 +86,7 @@ services:
       DB_PASSWORD: ${SERVICIOS_DB_PASSWORD:-servicios-solo-para-desarrollo}
       JWT_SECRET: ${JWT_SECRET:-secreto-solo-para-desarrollo-local-0123456789}
       USUARIOS_SERVICE_URL: http://usuarios-service:8082
+      RECARGAS_SERVICE_URL: http://recargas-service:8084
     depends_on:
       postgres:
         condition: service_healthy

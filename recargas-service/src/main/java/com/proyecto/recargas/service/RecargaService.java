@@ -2,6 +2,7 @@ package com.proyecto.recargas.service;
 
 import com.proyecto.recargas.dto.RecargaRequest;
 import com.proyecto.recargas.dto.RecargaResponse;
+import com.proyecto.recargas.dto.RecargadoMesResponse;
 import com.proyecto.recargas.entity.Recarga;
 import com.proyecto.recargas.exception.LimiteMensualException;
 import com.proyecto.recargas.exception.OperacionInvalidaException;
@@ -150,6 +151,17 @@ public class RecargaService {
             throw new AccessDeniedException("No puede consultar recargas de otro usuario");
         }
         return recargas.stream().map(this::toResponse).toList();
+    }
+
+    public List<RecargadoMesResponse> recargadoEnElMes(List<UUID> usuarios) {
+        if (usuarios.size() > 100) {
+            throw new OperacionInvalidaException("Se pueden consultar hasta 100 usuarios a la vez");
+        }
+        LocalDateTime desde = inicioDelMes();
+        return usuarios.stream()
+                .distinct()
+                .map(u -> new RecargadoMesResponse(u, recargaRepository.totalRecargadoDesde(u, desde)))
+                .toList();
     }
 
     private boolean esTitularDe(UUID titular, UUID dependiente, String autorizacion) {

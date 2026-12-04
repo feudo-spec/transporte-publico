@@ -85,11 +85,26 @@ Response 200: el perfil con `estado: "DESACTIVADO"`.
 
 Errores: 404 `USUARIO_NO_ENCONTRADO`, 409 `USUARIO_YA_DESACTIVADO`, 503 `SERVICIO_NO_DISPONIBLE` (RabbitMQ no disponible; el cambio se revierte).
 
-## 4. Endpoint interno
+## 4. Endpoints internos
+
+La Gateway **no** expone `/internal/**`. Los llama familia-service dentro de la red de Docker, reenviando el token del usuario que hizo la petición.
+
+### GET /internal/usuarios?ids={id1},{id2} — cualquier token válido
+
+Lo usa familia-service para mostrar el nombre y la cédula de los miembros de una familia. `ids` también se puede repetir (`ids=a&ids=b`), hasta 100.
+
+```json
+// Response 200
+[
+  { "idUsuario": "b3f1c9e2-…", "cedula": "8-123-456", "nombres": "Ana", "apellidos": "Pérez", "estado": "ACTIVO" }
+]
+```
+
+Los ids que no existen no vienen en la lista. Errores: 400 `VALIDACION` (más de 100 ids o un id inválido).
 
 ### GET /internal/usuarios/cedula/{cedula} — cualquier token válido
 
-Lo usa familia-service para validar a un miembro por cédula. La Gateway **no** expone `/internal/**`; familia-service lo llama dentro de la red de Docker reenviando el token del usuario que hizo la petición.
+Lo usa familia-service para validar a un miembro por cédula.
 
 ```json
 // Response 200
@@ -102,7 +117,7 @@ Lo usa familia-service para validar a un miembro por cédula. La Gateway **no** 
 }
 ```
 
-Solo devuelve estos campos; el correo, el teléfono y la fecha de nacimiento no salen del servicio.
+Los dos endpoints internos solo devuelven estos campos; el correo, el teléfono y la fecha de nacimiento no salen del servicio.
 
 Errores: 404 `USUARIO_NO_ENCONTRADO`.
 

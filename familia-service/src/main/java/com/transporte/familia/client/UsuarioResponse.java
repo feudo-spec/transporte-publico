@@ -9,6 +9,7 @@ import java.util.UUID;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record UsuarioResponse(
         @JsonAlias("idUsuario") UUID id,
+        String cedula,
         @JsonAlias("nombres") String nombre,
         @JsonAlias("apellidos") String apellido,
         String correo,

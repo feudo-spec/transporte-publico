@@ -185,6 +185,17 @@ Response **200**: recargas del usuario, de la más reciente a la más antigua.
 
 Códigos: 200, 400, 401, 403, 503 (familia-service no responde).
 
+### GET /internal/recargas/recargado-mes?usuarios={id1},{id2} — cualquier token válido
+
+No lo expone la Gateway. Lo usa familia-service para mostrar cuánto lleva recargado cada dependiente, reenviando el token del titular. `usuarios` también se puede repetir, hasta 100.
+
+```json
+// Response 200
+[ { "usuarioId": "00000000-0000-4000-8000-000000000002", "recargado": 12.50 } ]
+```
+
+`recargado` es lo mismo que cuenta para el límite mensual familiar: recargas `APROBADA` y `PENDIENTE` a las tarjetas del usuario desde el día 1 del mes en hora de Panamá. Un usuario sin recargas devuelve `0`.
+
 ## 5. Comunicación con otros servicios
 
 ### PayPal (sandbox)
