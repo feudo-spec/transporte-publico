@@ -3,6 +3,7 @@ package com.proyecto.recargas;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import com.proyecto.recargas.config.JwtConfig;
 import com.proyecto.recargas.config.SecurityConfig;
+import com.proyecto.recargas.controller.InternoController;
 import com.proyecto.recargas.controller.MetodoPagoController;
 import com.proyecto.recargas.controller.RecargaController;
 import com.proyecto.recargas.entity.MetodoPago;
@@ -54,7 +55,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(controllers = {RecargaController.class, MetodoPagoController.class}, properties = {
+@WebMvcTest(controllers = {RecargaController.class, MetodoPagoController.class, InternoController.class}, properties = {
         "jwt.secret=" + SeguridadTest.SECRETO,
         "internal.api-key=clave-interna-de-pruebas"})
 @Import({SecurityConfig.class, JwtConfig.class, ErrorSeguridadHandler.class,
@@ -223,6 +224,25 @@ class SeguridadTest {
 
         mvc.perform(post("/api/recargas/" + id + "/confirmar").header("Authorization", bearer(UUID.randomUUID(), "USUARIO")))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void recargadoDelMesPorUsuarioParaFamilia() throws Exception {
+        UUID beto = UUID.randomUUID();
+        when(recargas.totalRecargadoDesde(eq(ANA), any())).thenReturn(new java.math.BigDecimal("12.50"));
+        when(recargas.totalRecargadoDesde(eq(beto), any())).thenReturn(java.math.BigDecimal.ZERO);
+
+        mvc.perform(get("/internal/recargas/recargado-mes").param("usuarios", ANA.toString(), beto.toString())
+                        .header("Authorization", bearer(UUID.randomUUID(), "USUARIO")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].usuarioId").value(ANA.toString()))
+                .andExpect(jsonPath("$[0].recargado").value(12.5))
+                .andExpect(jsonPath("$[1].recargado").value(0));
+        verify(recargas).totalRecargadoDesde(eq(ANA), any());
+
+        mvc.perform(get("/internal/recargas/recargado-mes").param("usuarios", ANA.toString()))
+                .andExpect(status().isUnauthorized());
     }
 
     private static String bearer(UUID sub, String rol) {

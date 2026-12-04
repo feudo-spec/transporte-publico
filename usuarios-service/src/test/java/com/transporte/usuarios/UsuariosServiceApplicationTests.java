@@ -277,6 +277,23 @@ class UsuariosServiceApplicationTests {
     }
 
     @Test
+    void buscarVariosPorIdDevuelveSoloLosQueExisten() throws Exception {
+        UUID ana = registrar("8-111-111", "ana2@mail.com");
+        UUID beto = registrar("8-222-222", "beto2@mail.com");
+        String token = bearer(UUID.randomUUID(), "USUARIO");
+
+        mockMvc.perform(get("/internal/usuarios").param("ids", ana.toString(), beto.toString(), UUID.randomUUID().toString())
+                        .header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[?(@.idUsuario == '" + beto + "')].cedula").value("8-222-222"))
+                .andExpect(jsonPath("$[0].correo").doesNotExist());
+
+        mockMvc.perform(get("/internal/usuarios").param("ids", ana.toString()))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void healthEsPublico() throws Exception {
         mockMvc.perform(get("/actuator/health")).andExpect(status().isOk());
         verify(rabbitTemplate, never()).send(anyString(), anyString(), any(Message.class));

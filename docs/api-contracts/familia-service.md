@@ -22,6 +22,7 @@ Cabecera `Authorization: Bearer <accessToken>`. El token lo emite auth-service (
 | `DELETE /api/familias/{familiaId}/miembros/{usuarioId}` | Titular de esa familia o `ADMINISTRADOR` |
 | `DELETE /api/familias/{familiaId}` | Titular de esa familia o `ADMINISTRADOR` |
 | `GET /api/familias/{id}` | Miembro de la familia o `ADMINISTRADOR` |
+| `GET /api/familias/mia` | El titular de una familia (usuario del token) |
 | `GET /api/familias/titular/{usuarioId}` | El propio usuario o `ADMINISTRADOR` |
 | `GET /internal/familia/titular/{usuarioId}` | Cualquier token válido (sección 5) |
 | `GET /internal/familia/miembros/{usuarioId}` | Cualquier token válido (sección 5) |
@@ -151,6 +152,35 @@ Response **200**: la familia.
 
 Códigos: 200, 400, 401, 403, 404 `FAMILIA_NO_ENCONTRADA`.
 
+### GET /api/familias/mia
+
+La familia de la que el usuario del token es titular, con datos de cada miembro que guardan otros servicios:
+
+```json
+{
+  "id": 1, "nombre": "Familia Pérez", "estado": "ACTIVO", "fechaCreacion": "2026-11-15T12:30:00Z",
+  "titularId": "00000000-0000-4000-8000-000000000001",
+  "miembros": [
+    {
+      "id": 1, "usuarioId": "00000000-0000-4000-8000-000000000001", "esTitular": true, "rolEnGrupo": "TITULAR",
+      "parentesco": null, "limiteMensualRecarga": null, "fechaAlta": "2026-11-15",
+      "nombre": "Ana Pérez", "cedula": "8-123-456", "recargadoEsteMes": null
+    },
+    {
+      "id": 2, "usuarioId": "00000000-0000-4000-8000-000000000002", "esTitular": false, "rolEnGrupo": "DEPENDIENTE",
+      "parentesco": "HIJO", "limiteMensualRecarga": 30.00, "fechaAlta": "2026-11-16",
+      "nombre": "Luis Pérez", "cedula": "8-765-432", "recargadoEsteMes": 12.50
+    }
+  ]
+}
+```
+
+- `nombre` (nombres y apellidos) y `cedula` salen de usuarios-service.
+- `recargadoEsteMes` sale de recargas-service, solo para los dependientes: lo que lleva recargado en el mes y cuenta para su límite.
+- Si usuarios-service o recargas-service no responden, la familia se devuelve igual con esos campos en `null`.
+
+Códigos: 200, 401, 403, 404 `NO_ES_TITULAR` (no es titular, aunque sea dependiente de una familia).
+
 ### GET /api/familias/titular/{usuarioId}
 
 Response **200**: la familia de la que `usuarioId` es titular.
@@ -196,7 +226,9 @@ Cualquier token válido puede consultar a cualquier usuario.
 
 Códigos: 200, 400, 401.
 
-## 6. Comunicación con usuarios-service
+## 6. Comunicación con otros servicios
+
+### usuarios-service
 
 Mediante OpenFeign, a `USUARIOS_SERVICE_URL` (por defecto `http://localhost:8082`), **reenviando el token** de quien agrega el miembro. Tiempos de espera: 3 s para conectar y 5 s para leer. Contrato en [usuarios-service.md](usuarios-service.md).
 
@@ -211,6 +243,19 @@ Authorization: Bearer <accessToken>
 ```
 
 familia-service usa `idUsuario` (lo guarda como `id_usuario` del miembro) y `estado`. Un 404 se interpreta como cédula inexistente; otro error, un tiempo agotado o una respuesta sin `idUsuario` o sin `estado` producen 503.
+
+Para `GET /api/familias/mia` llama también a `GET /internal/usuarios?ids=...` con los ids de los miembros.
+
+### recargas-service
+
+Mediante OpenFeign, a `RECARGAS_SERVICE_URL` (por defecto `http://localhost:8084`), reenviando el token. Tiempos de espera: 3 s para conectar y 5 s para leer. Solo para `GET /api/familias/mia`:
+
+```
+GET /internal/recargas/recargado-mes?usuarios={dependientes}
+Authorization: Bearer <accessToken>
+```
+
+Contrato en [recargas-service.md](recargas-service.md).
 
 ## 7. Errores
 
@@ -236,10 +281,3 @@ familia-service usa `idUsuario` (lo guarda como `id_usuario` del miembro) y `est
 Otros errores (ruta o método inexistente, `Content-Type` no admitido, fallo interno) usan el formato estándar de Spring Boot.
 
 Este servicio no publica ni consume eventos de RabbitMQ.
-
-## 8. Pendiente (todavía no implementado)
-
-| Tema | Hoy | Falta |
-|---|---|---|
-| Mi grupo | No existe | `GET /api/familias/mia` |
-| Actividad de un dependiente | No existe | `GET /api/familias/{id}/miembros/{usuarioId}/actividad` |

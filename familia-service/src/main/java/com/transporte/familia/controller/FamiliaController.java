@@ -4,6 +4,7 @@ import com.transporte.familia.dto.ActualizarLimiteRequest;
 import com.transporte.familia.dto.AgregarMiembroRequest;
 import com.transporte.familia.dto.CrearFamiliaRequest;
 import com.transporte.familia.dto.FamiliaResponse;
+import com.transporte.familia.dto.MiFamiliaResponse;
 import com.transporte.familia.service.FamiliaService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -102,6 +103,14 @@ public class FamiliaController {
     @GetMapping("/{id}")
     public FamiliaResponse obtener(@PathVariable Long id, JwtAuthenticationToken token) {
         return service.obtener(id, usuario(token), esAdmin(token));
+    }
+
+    @Operation(summary = "Familia de la que el usuario del token es titular, con nombre, cédula y recargado del mes")
+    @ApiResponse(responseCode = "200", description = "Familia")
+    @ApiResponse(responseCode = "404", description = "No es titular")
+    @GetMapping("/mia")
+    public MiFamiliaResponse mia(JwtAuthenticationToken token) {
+        return service.miFamilia(usuario(token), "Bearer " + token.getToken().getTokenValue());
     }
 
     @Operation(summary = "Familia de la que el usuario es titular (propio usuario o administrador)")

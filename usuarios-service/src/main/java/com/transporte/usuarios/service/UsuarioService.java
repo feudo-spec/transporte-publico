@@ -124,6 +124,14 @@ public class UsuarioService {
                 .orElseThrow(this::usuarioNoEncontrado);
     }
 
+    // los ids que no existen simplemente no vienen en la respuesta
+    public List<UsuarioResumenResponse> buscarPorIds(List<UUID> ids) {
+        if (ids.size() > 100) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDACION", "Se pueden consultar hasta 100 usuarios a la vez");
+        }
+        return usuarioRepository.findAllById(ids).stream().map(UsuarioResumenResponse::de).toList();
+    }
+
     private Usuario buscarPerfil(UUID idUsuario) {
         return usuarioRepository.findById(idUsuario)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "PERFIL_NO_ENCONTRADO",

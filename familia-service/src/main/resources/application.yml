@@ -22,9 +22,15 @@ spring:
           usuarios-service:
             connectTimeout: 3000
             readTimeout: 5000
+          recargas-service:
+            connectTimeout: 3000
+            readTimeout: 5000
 
 usuarios-service:
   url: ${USUARIOS_SERVICE_URL:http://localhost:8082}
+
+recargas-service:
+  url: ${RECARGAS_SERVICE_URL:http://localhost:8084}
 
 jwt:
   # el mismo secreto que usa auth-service

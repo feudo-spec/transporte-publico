@@ -11,5 +11,8 @@ spring:
 usuarios-service:
   url: http://localhost:1
 
+recargas-service:
+  url: http://localhost:1
+
 jwt:
   secret: secreto-de-pruebas-con-mas-de-32-caracteres
