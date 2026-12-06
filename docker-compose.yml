@@ -217,6 +217,18 @@ services:
       - interna
     restart: unless-stopped
 
+  # no arranca con "up": se usa con "docker compose run --rm simulador ..."
+  simulador:
+    build: ./simulador-validadores
+    profiles: ["simulador"]
+    environment:
+      GATEWAY_URL: http://api-gateway:8080
+      VALIDADOR_CLIENT_SECRET: ${VALIDADOR_CLIENT_SECRET:-Validador#2026}
+    depends_on:
+      - api-gateway
+    networks:
+      - interna
+
   # monitoreo: solo accesible desde la propia maquina
   prometheus:
     image: prom/prometheus:v3.5.0

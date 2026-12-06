@@ -42,3 +42,15 @@ conexiones a la base y colas de RabbitMQ.
 La configuración está en `infra/prometheus/` y `infra/grafana/`. El tablero se carga desde
 `infra/grafana/dashboards/`; para conservar un cambio hecho en la interfaz hay que exportar el JSON y reemplazar ese
 archivo.
+
+## Simulador de validadores
+
+Representa los validadores del Metro y Metrobus: cobra pasajes a las tarjetas a través de la Gateway con el cliente
+`simulador-validadores` (rol `VALIDADOR`). No arranca con `docker compose up`; se ejecuta cuando se necesita:
+
+```bash
+docker compose run --rm simulador pasaje 48508819 METRO "5 de Mayo"
+docker compose run --rm simulador viajes 48508819 10
+```
+
+Comandos, tarifas y estaciones en [simulador-validadores/README.md](simulador-validadores/README.md).
