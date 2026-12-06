@@ -18,6 +18,13 @@ export interface Usuario {
 }
 
 /** Quien inició sesión. El administrador inicial no tiene perfil en usuarios-service. */
+/** Un rol del sistema con los permisos que da. */
+export interface RolInfo {
+  nombre: string;
+  descripcion: string;
+  permisos: string[];
+}
+
 export interface UsuarioSesion {
   idUsuario: UUID;
   correo: string;

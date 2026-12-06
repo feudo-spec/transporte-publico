@@ -119,7 +119,11 @@ Parámetros opcionales: `estado`, `pagina` (desde 0) y `tamano` (1 a 100, por de
 
 Al aprobar se crea el beneficio asignado (`fechaInicio` = hoy, `fechaFin` = hoy + `vigenciaMeses`) y se publica `BeneficioAprobado`. `motivoRechazo` es obligatorio al rechazar (máximo 200 caracteres).
 
-Errores: 400 `VALIDACION`, 404 `SOLICITUD_NO_ENCONTRADA`, 409 `SOLICITUD_YA_RESUELTA`, 409 `BENEFICIO_VIGENTE`, 503 `SERVICIO_NO_DISPONIBLE` (RabbitMQ no disponible; la aprobación se revierte).
+Antes de aprobar se consulta la tarjeta en tarjetas-service: si ya no es de quien hizo la solicitud (la desvinculó mientras esperaba) responde 409 `TARJETA_DESVINCULADA` y la solicitud sigue pendiente para rechazarla. Así el descuento no le queda al siguiente dueño (RN-07).
+
+Errores: 400 `VALIDACION`, 404 `SOLICITUD_NO_ENCONTRADA`, 409 `SOLICITUD_YA_RESUELTA`, 409 `TARJETA_DESVINCULADA`, 409 `BENEFICIO_VIGENTE`, 503 `SERVICIO_NO_DISPONIBLE` (RabbitMQ o tarjetas-service no disponible; la aprobación se revierte).
+
+**Cambio de dueño:** al desvincular, tarjetas-service pone el descuento de la tarjeta en 0. El beneficio que seguía `VIGENTE` del dueño anterior se marca `REVOCADO` cuando el nuevo dueño pide un beneficio para esa tarjeta o cuando se aprueba una solicitud suya, para que no lo bloquee con `BENEFICIO_VIGENTE`.
 
 ## 4. Beneficios asignados
 

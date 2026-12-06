@@ -40,6 +40,7 @@ services:
   auth-service:
     build: ./auth-service
     environment:
+      TZ: America/Panama
       DB_URL: jdbc:postgresql://postgres:5432/auth_db
       DB_USER: auth_user
       DB_PASSWORD: ${SERVICIOS_DB_PASSWORD:-servicios-solo-para-desarrollo}
@@ -62,6 +63,7 @@ services:
   usuarios-service:
     build: ./usuarios-service
     environment:
+      TZ: America/Panama
       DB_URL: jdbc:postgresql://postgres:5432/usuarios_db
       DB_USER: usuarios_user
       DB_PASSWORD: ${SERVICIOS_DB_PASSWORD:-servicios-solo-para-desarrollo}
@@ -81,6 +83,7 @@ services:
   familia-service:
     build: ./familia-service
     environment:
+      TZ: America/Panama
       DB_URL: jdbc:postgresql://postgres:5432/familia_db
       DB_USER: familia_user
       DB_PASSWORD: ${SERVICIOS_DB_PASSWORD:-servicios-solo-para-desarrollo}
@@ -97,6 +100,7 @@ services:
   tarjetas-service:
     build: ./tarjetas-service
     environment:
+      TZ: America/Panama
       DB_URL: jdbc:postgresql://postgres:5432/tarjetas_db
       DB_USER: tarjetas_user
       DB_PASSWORD: ${SERVICIOS_DB_PASSWORD:-servicios-solo-para-desarrollo}
@@ -118,6 +122,7 @@ services:
   recargas-service:
     build: ./recargas-service
     environment:
+      TZ: America/Panama
       DB_URL: jdbc:postgresql://postgres:5432/recargas_db
       DB_USER: recargas_user
       DB_PASSWORD: ${SERVICIOS_DB_PASSWORD:-servicios-solo-para-desarrollo}
@@ -140,6 +145,7 @@ services:
   transacciones-service:
     build: ./transacciones-service
     environment:
+      TZ: America/Panama
       DB_URL: jdbc:postgresql://postgres:5432/transacciones_db
       DB_USER: transacciones_user
       DB_PASSWORD: ${SERVICIOS_DB_PASSWORD:-servicios-solo-para-desarrollo}
@@ -160,6 +166,7 @@ services:
   beneficios-service:
     build: ./beneficios-service
     environment:
+      TZ: America/Panama
       DB_URL: jdbc:postgresql://postgres:5432/beneficios_db
       DB_USER: beneficios_user
       DB_PASSWORD: ${SERVICIOS_DB_PASSWORD:-servicios-solo-para-desarrollo}
@@ -183,6 +190,7 @@ services:
   api-gateway:
     build: ./api-gateway
     environment:
+      TZ: America/Panama
       JWT_SECRET: ${JWT_SECRET:-secreto-solo-para-desarrollo-local-0123456789}
       AUTH_SERVICE_URL: http://auth-service:8081
       USUARIOS_SERVICE_URL: http://usuarios-service:8082

@@ -117,7 +117,8 @@ public class TarjetaService {
     @Transactional(readOnly = true)
     public TarjetaDuenoResponse consultarDueno(Long idTarjeta) {
         Tarjeta t = buscarPorId(idTarjeta);
-        return new TarjetaDuenoResponse(t.getIdTarjeta(), t.getUsuarioId(), t.getEstado(), t.getSaldo());
+        return new TarjetaDuenoResponse(t.getIdTarjeta(), t.getUsuarioId(), t.getEstado(), t.getSaldo(),
+                t.getFechaVencimiento());
     }
 
     @Transactional(readOnly = true)

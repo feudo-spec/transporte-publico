@@ -29,6 +29,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.security.access.AccessDeniedException;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -66,7 +67,7 @@ class RecargaServiceTest {
             }
             return m;
         });
-        when(tarjetas.obtener(TARJETA)).thenReturn(new TarjetaDuenoResponse(TARJETA, DUENO, "ACTIVA", BigDecimal.ZERO));
+        when(tarjetas.obtener(TARJETA)).thenReturn(new TarjetaDuenoResponse(TARJETA, DUENO, "ACTIVA", BigDecimal.ZERO, null));
         when(familias.miembro(DUENO, TOKEN)).thenReturn(new MiembroFamiliarResponse(false, null, null));
         when(familias.titularidad(USUARIO, TOKEN))
                 .thenReturn(new TitularidadResponse(USUARIO, true, 1L, List.of(DUENO)));
@@ -87,7 +88,7 @@ class RecargaServiceTest {
 
     @Test
     void recargarUnaTarjetaPropiaNoConsultaLaCuentaFamiliar() {
-        when(tarjetas.obtener(TARJETA)).thenReturn(new TarjetaDuenoResponse(TARJETA, USUARIO, "ACTIVA", BigDecimal.ZERO));
+        when(tarjetas.obtener(TARJETA)).thenReturn(new TarjetaDuenoResponse(TARJETA, USUARIO, "ACTIVA", BigDecimal.ZERO, null));
         when(familias.miembro(USUARIO, TOKEN)).thenReturn(new MiembroFamiliarResponse(false, null, null));
 
         service.recargar(request(), USUARIO, TOKEN);
@@ -106,10 +107,22 @@ class RecargaServiceTest {
 
     @Test
     void noCreaElPagoSiLaTarjetaPasariaDeCincuentaDolares() {
-        when(tarjetas.obtener(TARJETA)).thenReturn(new TarjetaDuenoResponse(TARJETA, DUENO, "ACTIVA", new BigDecimal("47.50")));
+        when(tarjetas.obtener(TARJETA))
+                .thenReturn(new TarjetaDuenoResponse(TARJETA, DUENO, "ACTIVA", new BigDecimal("47.50"), null));
 
         SaldoMaximoException e = assertThrows(SaldoMaximoException.class, () -> service.recargar(request(), USUARIO, TOKEN));
         assertTrue(e.getMessage().contains("2.50"));
+        verifyNoInteractions(paypal, recargas);
+    }
+
+    @Test
+    void noCreaElPagoParaTarjetasBloqueadasOVencidas() {
+        when(tarjetas.obtener(TARJETA)).thenReturn(new TarjetaDuenoResponse(TARJETA, DUENO, "BLOQUEADA", BigDecimal.ZERO, null));
+        assertThrows(OperacionInvalidaException.class, () -> service.recargar(request(), USUARIO, TOKEN));
+
+        when(tarjetas.obtener(TARJETA)).thenReturn(new TarjetaDuenoResponse(TARJETA, DUENO, "ACTIVA", BigDecimal.ZERO,
+                LocalDate.of(2020, 1, 31)));
+        assertThrows(OperacionInvalidaException.class, () -> service.recargar(request(), USUARIO, TOKEN));
         verifyNoInteractions(paypal, recargas);
     }
 

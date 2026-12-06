@@ -14,6 +14,8 @@ public interface BeneficioAsignadoRepository extends JpaRepository<BeneficioAsig
 
     boolean existsByIdTarjetaAndEstado(Long idTarjeta, String estado);
 
+    List<BeneficioAsignado> findByIdTarjetaAndEstado(Long idTarjeta, String estado);
+
     Optional<BeneficioAsignado> findBySolicitudIdSolicitud(Long idSolicitud);
 
     List<BeneficioAsignado> findBySolicitudIdUsuarioOrderByFechaInicioDesc(UUID idUsuario);

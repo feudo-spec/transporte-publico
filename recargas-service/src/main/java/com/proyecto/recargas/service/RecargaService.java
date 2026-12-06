@@ -28,6 +28,7 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.time.ZoneId;
@@ -63,6 +64,7 @@ public class RecargaService {
         TarjetaDuenoResponse tarjeta = consultarTarjeta(request.getTarjetaId());
         UUID destino = tarjeta.idUsuario();
         exigirPropiaODeDependiente(destino, usuarioId, autorizacion);
+        validarOperable(tarjeta);
         validarSaldoMaximo(tarjeta, request.getMonto());
         BigDecimal limite = destino == null ? null : consultarLimite(destino, autorizacion);
 
@@ -180,6 +182,15 @@ public class RecargaService {
     }
 
     // se revisa antes de cobrar en PayPal; tarjetas-service lo vuelve a revisar al acreditar
+    private void validarOperable(TarjetaDuenoResponse tarjeta) {
+        if (!"ACTIVA".equals(tarjeta.estado())) {
+            throw new OperacionInvalidaException("La tarjeta no está activa (estado: " + tarjeta.estado() + ")");
+        }
+        if (tarjeta.fechaVencimiento() != null && LocalDate.now(PANAMA).isAfter(tarjeta.fechaVencimiento())) {
+            throw new OperacionInvalidaException("La tarjeta venció el " + tarjeta.fechaVencimiento());
+        }
+    }
+
     private void validarSaldoMaximo(TarjetaDuenoResponse tarjeta, BigDecimal monto) {
         if (tarjeta.saldo() == null) {
             return;

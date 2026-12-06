@@ -183,7 +183,7 @@ class SeguridadTest {
         mvc.perform(get(ruta).header("X-Internal-Key", CLAVE_INTERNA))
                 .andExpect(status().isOk())
                 .andExpect(content().json("{\"idTarjeta\":" + TARJETA + ",\"idUsuario\":\"" + ANA
-                        + "\",\"estado\":\"ACTIVA\",\"saldo\":5.00}", true));
+                        + "\",\"estado\":\"ACTIVA\",\"saldo\":5.00,\"fechaVencimiento\":null}", true));
         mvc.perform(get("/internal/tarjetas/99").header("X-Internal-Key", CLAVE_INTERNA))
                 .andExpect(status().isNotFound());
     }

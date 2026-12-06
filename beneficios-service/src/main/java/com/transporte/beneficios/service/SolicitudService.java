@@ -80,13 +80,14 @@ public class SolicitudService {
             throw new ApiException(HttpStatus.CONFLICT, "SOLICITUD_PENDIENTE",
                     "La tarjeta ya tiene una solicitud pendiente de revisión");
         }
-        validarSinBeneficioVigente(idTarjeta);
         if (validarTarjetas) {
             TarjetaInfo tarjeta = tarjetaClient.obtener(idTarjeta, token);
             if (!idUsuario.equals(tarjeta.idUsuario())) {
                 throw new ApiException(HttpStatus.FORBIDDEN, "TARJETA_AJENA", "La tarjeta no pertenece al usuario");
             }
+            transaccion.executeWithoutResult(estado -> revocarDeOtroDueno(idTarjeta, idUsuario));
         }
+        validarSinBeneficioVigente(idTarjeta);
 
         String nombreArchivo = documentos.guardar(documento);
         try {
@@ -131,7 +132,7 @@ public class SolicitudService {
 
     // si RabbitMQ falla al aprobar se hace rollback y la solicitud sigue pendiente
     @Transactional
-    public SolicitudResponse resolver(Long idSolicitud, UUID idRevisor, ResolucionRequest request) {
+    public SolicitudResponse resolver(Long idSolicitud, UUID idRevisor, String token, ResolucionRequest request) {
         SolicitudBeneficio solicitud = solicitudRepository.findById(idSolicitud)
                 .orElseThrow(this::solicitudNoEncontrada);
         if (!solicitud.estaPendiente()) {
@@ -148,6 +149,15 @@ public class SolicitudService {
             return SolicitudResponse.de(solicitud, null);
         }
 
+        if (validarTarjetas) {
+            // si el solicitante desvinculo la tarjeta mientras esperaba, el descuento quedaria para el siguiente dueño
+            TarjetaInfo tarjeta = tarjetaClient.obtener(solicitud.getIdTarjeta(), token);
+            if (!solicitud.getIdUsuario().equals(tarjeta.idUsuario())) {
+                throw new ApiException(HttpStatus.CONFLICT, "TARJETA_DESVINCULADA",
+                        "La tarjeta ya no pertenece a quien hizo la solicitud; debe rechazarse");
+            }
+            revocarDeOtroDueno(solicitud.getIdTarjeta(), solicitud.getIdUsuario());
+        }
         validarSinBeneficioVigente(solicitud.getIdTarjeta());
         solicitud.aprobar(idRevisor, ahora);
         BeneficioAsignado asignado = asignadoRepository.saveAndFlush(
@@ -156,6 +166,18 @@ public class SolicitudService {
         log.info("Solicitud {} aprobada, beneficio {} vigente hasta {}", idSolicitud, asignado.getIdAsignacion(),
                 asignado.getFechaFin());
         return SolicitudResponse.de(solicitud, asignado);
+    }
+
+    // al desvincular, tarjetas-service le quita el descuento a la tarjeta; el beneficio del dueño anterior se revoca
+    // aqui para que no bloquee al nuevo dueño ni le cambie el descuento cuando venza
+    private void revocarDeOtroDueno(Long idTarjeta, UUID dueno) {
+        for (BeneficioAsignado asignado : asignadoRepository.findByIdTarjetaAndEstado(idTarjeta, BeneficioAsignado.VIGENTE)) {
+            if (!asignado.getSolicitud().getIdUsuario().equals(dueno)) {
+                asignado.revocar();
+                asignadoRepository.save(asignado);
+                log.info("Beneficio {} revocado: la tarjeta {} cambió de dueño", asignado.getIdAsignacion(), idTarjeta);
+            }
+        }
     }
 
     private void validarSinBeneficioVigente(Long idTarjeta) {
