@@ -1,21 +1,19 @@
-import type { Centavos, UUID } from './comun';
+import type { Centavos, Fecha, UUID } from './comun';
 
 export type EstadoTarjeta = 'ACTIVA' | 'BLOQUEADA';
 
-/** TarjetaResponse de tarjetas-service. */
+/** Tarjeta de tarjetas-service (Figura 2). */
 export interface Tarjeta {
-  id: UUID;
+  idTarjeta: number;
   numeroTarjeta: string;
-  usuarioId: UUID;
+  /** null si es anónima. */
+  usuarioId: UUID | null;
   saldo: Centavos;
   estado: EstadoTarjeta;
   porcentajeDescuento: number;
-  /** Solo frontend: tarjetas-service aún no guarda alias. */
-  alias?: string;
+  fechaEmision: Fecha;
+  /** Solo las de estudiante y jubilado vencen. */
+  fechaVencimiento: Fecha | null;
 }
 
-/** POST /api/tarjetas */
-export interface AsociarTarjetaRequest {
-  numeroTarjeta: string;
-  alias?: string;
-}
+export type TipoTarjetaEspecial = 'ESTUDIANTE' | 'JUBILADO';

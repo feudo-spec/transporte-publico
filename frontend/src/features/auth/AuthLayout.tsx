@@ -9,7 +9,6 @@ export function AuthLayout({ titulo, children }: { titulo: string; children: Rea
         <h1 className="mb-5 text-2xl font-bold text-sky-950">{titulo}</h1>
         {children}
       </main>
-      <p className="mt-4 text-center text-xs text-sky-100">Proyecto académico con datos ficticios. No ingreses información real.</p>
     </div>
   );
 }

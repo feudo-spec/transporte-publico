@@ -60,3 +60,16 @@ export function Segmentos<T extends string>({ etiqueta, opciones, valor, alCambi
     </div>
   );
 }
+
+/** Anterior / siguiente para las listas paginadas del backend. */
+export function Paginador({ pagina, totalPaginas, alCambiar }: { pagina: number; totalPaginas: number; alCambiar(pagina: number): void }) {
+  if (totalPaginas <= 1) return null;
+  const boton = 'rounded-xl px-4 py-2 text-sm font-semibold text-teal-800 ring-2 ring-teal-700 ring-inset hover:bg-teal-50 disabled:opacity-40';
+  return (
+    <nav aria-label="Páginas" className="flex items-center justify-between gap-3">
+      <button type="button" className={boton} disabled={pagina === 0} onClick={() => alCambiar(pagina - 1)}>Anterior</button>
+      <span className="text-sm text-slate-600">Página {pagina + 1} de {totalPaginas}</span>
+      <button type="button" className={boton} disabled={pagina + 1 >= totalPaginas} onClick={() => alCambiar(pagina + 1)}>Siguiente</button>
+    </nav>
+  );
+}

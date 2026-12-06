@@ -1,14 +1,11 @@
 import type { Api } from './contratos';
-import { auth } from './mock/auth';
-import { beneficios } from './mock/beneficios';
-import { familias } from './mock/familias';
-import { recargas } from './mock/recargas';
-import { tarjetas } from './mock/tarjetas';
-import { transacciones } from './mock/transacciones';
-import { usuarios } from './mock/usuarios';
+import * as http from './http';
+import * as mock from './mock';
 
-/** Punto único de intercambio entre los datos simulados y los clientes REST. */
-export const api: Api = { auth, usuarios, tarjetas, recargas, transacciones, beneficios, familias };
+/** Con VITE_USAR_MOCK=true el front funciona sin backend, con datos simulados. */
+export const USANDO_MOCK = import.meta.env.VITE_USAR_MOCK === 'true';
+
+export const api: Api = USANDO_MOCK ? mock.api : http.api;
 
 export { CUENTAS_DEMO } from './mock/db';
-export { mensajeError } from './errores';
+export { esError, mensajeError } from './errores';

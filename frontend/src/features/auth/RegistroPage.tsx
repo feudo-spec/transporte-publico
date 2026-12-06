@@ -30,7 +30,7 @@ export function RegistroPage() {
           envio.ejecutar(async () => {
             const datos = {
               ...v, nombres: v.nombres.trim(), apellidos: v.apellidos.trim(),
-              cedula: v.cedula.trim().toUpperCase(), correo: v.correo.trim().toLowerCase(), telefono: v.telefono.trim(),
+              cedula: v.cedula.trim().toUpperCase(), correo: v.correo.trim().toLowerCase(), telefono: v.telefono.trim() || undefined,
             };
             await api.auth.registro(datos);
             navegar('/login', { state: { correo: datos.correo } });
@@ -43,7 +43,7 @@ export function RegistroPage() {
           <Campo etiqueta="Cédula" placeholder="8-123-456" {...form.campo('cedula')} />
           <Campo etiqueta="Fecha de nacimiento" type="date" max={aFechaLocal(new Date())} {...form.campo('fechaNacimiento')} />
           <Campo etiqueta="Correo electrónico" type="email" autoComplete="email" {...form.campo('correo')} />
-          <Campo etiqueta="Teléfono" type="tel" autoComplete="tel" placeholder="6000-0000" {...form.campo('telefono')} />
+          <Campo etiqueta="Teléfono (opcional)" type="tel" autoComplete="tel" placeholder="6000-0000" {...form.campo('telefono')} />
           <Campo etiqueta="Contraseña" type="password" autoComplete="new-password" ayuda="Mínimo 8 caracteres" {...form.campo('password')} />
           <Campo etiqueta="Confirmar contraseña" type="password" autoComplete="new-password" {...form.campo('confirmacion')} />
         </div>
