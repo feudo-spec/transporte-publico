@@ -8,6 +8,7 @@ import com.proyecto.tarjetas.event.SaldoActualizadoDatos;
 import com.proyecto.tarjetas.event.SaldoEventMapper;
 import com.proyecto.tarjetas.exception.OperacionInvalidaException;
 import com.proyecto.tarjetas.exception.SaldoInsuficienteException;
+import com.proyecto.tarjetas.exception.SaldoMaximoException;
 import com.proyecto.tarjetas.exception.TarjetaNoEncontradaException;
 import com.proyecto.tarjetas.exception.TarjetaYaVinculadaException;
 import com.proyecto.tarjetas.repository.TarjetaRepository;
@@ -35,6 +36,7 @@ public class TarjetaService {
     private static final String ACTIVA = "ACTIVA";
     private static final String BLOQUEADA = "BLOQUEADA";
     private static final BigDecimal CIEN = BigDecimal.valueOf(100);
+    private static final BigDecimal SALDO_MAXIMO = new BigDecimal("50.00");
     private static final ZoneId PANAMA = ZoneId.of("America/Panama");
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -115,7 +117,7 @@ public class TarjetaService {
     @Transactional(readOnly = true)
     public TarjetaDuenoResponse consultarDueno(Long idTarjeta) {
         Tarjeta t = buscarPorId(idTarjeta);
-        return new TarjetaDuenoResponse(t.getIdTarjeta(), t.getUsuarioId(), t.getEstado());
+        return new TarjetaDuenoResponse(t.getIdTarjeta(), t.getUsuarioId(), t.getEstado(), t.getSaldo());
     }
 
     @Transactional(readOnly = true)
@@ -140,6 +142,10 @@ public class TarjetaService {
         validarOperable(t);
         BigDecimal anterior = t.getSaldo();
         BigDecimal monto = scale(request.getMonto());
+        if (anterior.add(monto).compareTo(SALDO_MAXIMO) > 0) {
+            throw new SaldoMaximoException("La tarjeta no puede tener más de $" + SALDO_MAXIMO
+                    + " de saldo; saldo actual $" + anterior + ", recarga $" + monto);
+        }
         t.setSaldo(anterior.add(monto));
         repository.saveAndFlush(t);
         outbox.registrarSaldoActualizado(clave, SaldoEventMapper.recarga(t, anterior, monto, request.getReferencia()));

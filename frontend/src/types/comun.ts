@@ -1,6 +1,6 @@
 /**
- * Importe en centavos (entero). Los servicios REST envían decimales (BigDecimal):
- * la conversión debe hacerse en la capa de servicios con `deDecimal` / `aDecimal`.
+ * Importe en centavos (entero). El backend manda y recibe decimales en dólares:
+ * la conversión se hace en la capa de servicios con `deDecimal` / `aDecimal`.
  */
 export type Centavos = number;
 
@@ -10,11 +10,19 @@ export type FechaHora = string;
 /** Fecha local `YYYY-MM-DD`. */
 export type Fecha = string;
 
-/** Identificador UUID, común a todos los servicios. */
 export type UUID = string;
 
-/** Formato de error del contrato de API. */
+/** Formato de error de todos los servicios. */
 export interface ErrorApi {
   codigo: string;
   mensaje: string;
+}
+
+/** Listas paginadas del backend. */
+export interface Pagina<T> {
+  contenido: T[];
+  pagina: number;
+  tamano: number;
+  totalElementos: number;
+  totalPaginas: number;
 }

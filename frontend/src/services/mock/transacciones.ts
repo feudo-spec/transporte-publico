@@ -1,21 +1,29 @@
-import { aFechaLocal } from '../../utils/fechas';
+import type { PagoPasaje, Transaccion } from '../../types';
 import type { TransaccionesService } from '../contratos';
-import { fallar, responder, usuarioActual } from './comun';
+import { paginar, responder } from './comun';
 import { db } from './db';
+import { tarjetas } from './tarjetas';
+
+const dia = (t: Transaccion) => t.fechaHora.slice(0, 10);
+
+const filtrar = (tarjeta: number, desde?: string, hasta?: string) =>
+  db.transacciones
+    .filter((t) => t.idTarjeta === tarjeta && (!desde || dia(t) >= desde) && (!hasta || dia(t) <= hasta))
+    .sort((a, b) => b.fechaHora.localeCompare(a.fechaHora));
 
 export const transacciones: TransaccionesService = {
-  listar: ({ tarjetaId, tipo, desde, hasta }) =>
-    responder(() => {
-      const { idUsuario } = usuarioActual();
-      if (!db.tarjetas.some((t) => t.id === tarjetaId && t.usuarioId === idUsuario)) {
-        fallar('NO_ENCONTRADO', 'Tarjeta no encontrada');
-      }
-      return db.transacciones
-        .filter((m) => {
-          const dia = aFechaLocal(new Date(m.fecha));
-          return m.tarjetaId === tarjetaId && (!tipo || m.tipo === tipo)
-            && (!desde || dia >= desde) && (!hasta || dia <= hasta);
-        })
-        .sort((a, b) => b.fecha.localeCompare(a.fecha));
-    }),
+  async listar({ tarjeta, tipo, desde, hasta, pagina, tamano }) {
+    await tarjetas.obtener(tarjeta);
+    return responder(() => paginar(filtrar(tarjeta, desde, hasta).filter((t) => !tipo || t.tipo === tipo), pagina, tamano));
+  },
+
+  async pagos({ tarjeta, sistema, desde, hasta, pagina }) {
+    await tarjetas.obtener(tarjeta);
+    return responder(() => paginar(
+      filtrar(tarjeta, desde, hasta)
+        .filter((t) => t.pasaje && (!sistema || t.pasaje.sistema === sistema))
+        .map((t): PagoPasaje => ({ ...t.pasaje!, idTransaccion: t.idTransaccion, idTarjeta: t.idTarjeta, saldoResultante: t.saldoResultante, fechaHora: t.fechaHora })),
+      pagina,
+    ));
+  },
 };

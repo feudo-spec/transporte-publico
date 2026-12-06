@@ -180,7 +180,7 @@ Códigos: 200, 400, 401, 403, 404, 409 (modificación concurrente, reintentar co
 
 ### GET /internal/tarjetas/{idTarjeta}
 
-Lo llama recargas-service antes de acreditar, para saber quién es el dueño de la tarjeta.
+Lo llama recargas-service antes de crear el pago, para saber quién es el dueño de la tarjeta y cuánto saldo tiene.
 
 ```
 X-Internal-Key: <INTERNAL_API_KEY>
@@ -191,7 +191,8 @@ X-Internal-Key: <INTERNAL_API_KEY>
 {
   "idTarjeta": 42,
   "idUsuario": "00000000-0000-4000-8000-000000000001",
-  "estado": "ACTIVA"
+  "estado": "ACTIVA",
+  "saldo": 10.00
 }
 ```
 
@@ -219,9 +220,11 @@ X-Internal-Key: <INTERNAL_API_KEY>
 
 Efecto: suma el saldo y guarda `SaldoActualizado` en el outbox, en la misma transacción.
 
+**Saldo máximo:** ninguna tarjeta puede quedar con más de $50.00. Si la recarga lo supera responde 422 `SALDO_MAXIMO_EXCEDIDO` y no acredita nada.
+
 **Idempotente por `referencia`:** si recargas-service reintenta con la misma `referencia`, no se acredita otra vez y se responde 200 con el mismo resultado. Si la `referencia` ya se usó con otra tarjeta, responde 422.
 
-Códigos: 200, 400, 401 (sin clave o incorrecta y sin token), 403 (token válido pero sin la clave), 404, 409, 422 (tarjeta no activa o vencida, o referencia de otra tarjeta).
+Códigos: 200, 400, 401 (sin clave o incorrecta y sin token), 403 (token válido pero sin la clave), 404, 409, 422 (tarjeta no activa o vencida, referencia de otra tarjeta, o `SALDO_MAXIMO_EXCEDIDO`).
 
 La ruta anterior `POST /api/tarjetas/acreditar` ya no existe.
 
@@ -247,7 +250,7 @@ Todos los errores usan el mismo formato:
 | 405 | `METODO_NO_PERMITIDO` |
 | 409 | `CONFLICTO_CONCURRENCIA`, `OPERACION_DUPLICADA`, `TARJETA_YA_VINCULADA` |
 | 415 | `VALIDACION` (Content-Type no soportado) |
-| 422 | `SALDO_INSUFICIENTE`, `OPERACION_INVALIDA` |
+| 422 | `SALDO_INSUFICIENTE`, `OPERACION_INVALIDA`, `SALDO_MAXIMO_EXCEDIDO` |
 | 500 | `ERROR_INTERNO` |
 | 503 | `SERVICIO_NO_DISPONIBLE` |
 

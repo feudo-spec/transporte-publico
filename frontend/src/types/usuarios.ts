@@ -2,20 +2,29 @@ import type { Fecha, FechaHora, UUID } from './comun';
 
 export type Rol = 'USUARIO' | 'ADMINISTRADOR';
 
+export type EstadoUsuario = 'ACTIVO' | 'DESACTIVADO';
+
+/** Perfil de usuarios-service. */
 export interface Usuario {
   idUsuario: UUID;
-  correo: string;
   cedula: string;
   nombres: string;
   apellidos: string;
   fechaNacimiento: Fecha;
-  telefono: string;
-  roles: Rol[];
-  activo: boolean;
-  creadoEn: FechaHora;
+  correo: string;
+  telefono: string | null;
+  estado: EstadoUsuario;
+  fechaRegistro: FechaHora;
 }
 
-/** POST /api/auth/login */
+/** Quien inició sesión. El administrador inicial no tiene perfil en usuarios-service. */
+export interface UsuarioSesion {
+  idUsuario: UUID;
+  correo: string;
+  rol: Rol;
+  perfil: Usuario | null;
+}
+
 export interface LoginRequest {
   correo: string;
   password: string;
@@ -28,7 +37,6 @@ export interface TokenResponse {
   expiraEn: number;
 }
 
-/** POST /api/auth/registro */
 export interface RegistroRequest {
   correo: string;
   password: string;
@@ -36,8 +44,19 @@ export interface RegistroRequest {
   nombres: string;
   apellidos: string;
   fechaNacimiento: Fecha;
-  telefono: string;
+  telefono?: string;
 }
 
-/** PUT /api/usuarios/me — correo y cédula no se editan desde el perfil. */
-export type ActualizarPerfilRequest = Pick<Usuario, 'nombres' | 'apellidos' | 'telefono' | 'fechaNacimiento'>;
+/** La cédula y el correo no se editan. */
+export interface ActualizarPerfilRequest {
+  nombres: string;
+  apellidos: string;
+  fechaNacimiento: Fecha;
+  telefono?: string;
+}
+
+export interface FiltroUsuarios {
+  cedula?: string;
+  estado?: EstadoUsuario;
+  pagina: number;
+}

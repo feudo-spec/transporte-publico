@@ -1,39 +1,29 @@
-import type { FechaHora, UUID } from './comun';
+import type { Fecha, FechaHora, UUID } from './comun';
 
-export interface Beneficio {
-  id: UUID;
+export interface TipoBeneficio {
+  idTipoBeneficio: number;
   nombre: string;
-  descripcion: string;
   porcentajeDescuento: number;
-  requisitos: string[];
+  requisitos: string;
   vigenciaMeses: number;
+  activo: boolean;
 }
 
-export type EstadoSolicitud = 'PENDIENTE' | 'APROBADO' | 'RECHAZADO';
+export type EstadoSolicitud = 'PENDIENTE' | 'APROBADA' | 'RECHAZADA';
 
-export interface DocumentoSoporte {
-  nombre: string;
-  tamanoBytes: number;
-  /** Disponible solo para archivos adjuntados durante la sesión. */
-  url?: string;
-}
+export type EstadoAsignacion = 'VIGENTE' | 'VENCIDO' | 'REVOCADO';
 
-export interface SolicitudBeneficio {
-  id: UUID;
-  beneficioId: UUID;
-  usuarioId: UUID;
+export interface Solicitud {
+  idSolicitud: number;
+  idUsuario: UUID;
+  idTarjeta: number;
+  tipoBeneficio: Pick<TipoBeneficio, 'idTipoBeneficio' | 'nombre' | 'porcentajeDescuento'>;
   estado: EstadoSolicitud;
-  documento: DocumentoSoporte;
+  documentoUrl: string;
+  motivoRechazo: string | null;
   fechaSolicitud: FechaHora;
-  fechaResolucion?: FechaHora;
-  vigenteHasta?: FechaHora;
-  motivoRechazo?: string;
+  fechaResolucion: FechaHora | null;
+  asignacion?: { idAsignacion: number; fechaInicio: Fecha; fechaFin: Fecha; estado: EstadoAsignacion } | null;
 }
 
-export interface SolicitudDetallada extends SolicitudBeneficio {
-  beneficio: Beneficio;
-  solicitante: { nombre: string; cedula: string };
-}
-
-/** PUT /api/beneficios/solicitudes/{id}/resolucion */
-export type ResolucionRequest = { estado: 'APROBADO' } | { estado: 'RECHAZADO'; motivoRechazo: string };
+export type ResolucionRequest = { estado: 'APROBADA' } | { estado: 'RECHAZADA'; motivoRechazo: string };

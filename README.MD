@@ -14,9 +14,10 @@ Requisito: Docker Desktop. Desde la raíz del repositorio:
 docker compose up -d --build
 ```
 
-Levanta la API Gateway, los 7 microservicios, PostgreSQL (una base y un usuario por servicio) y RabbitMQ en una red
-interna. Desde afuera solo se expone la Gateway en `http://localhost:8080`. También levanta Prometheus y Grafana,
-accesibles únicamente desde la propia máquina (ver [Monitoreo](#monitoreo)).
+Levanta el frontend, la API Gateway, los 7 microservicios, PostgreSQL (una base y un usuario por servicio) y RabbitMQ
+en una red interna. La aplicación queda en `http://localhost`: Nginx sirve el frontend y manda `/api` a la Gateway.
+La Gateway (`http://localhost:8080`), Prometheus y Grafana solo se pueden abrir desde la propia máquina (ver
+[Monitoreo](#monitoreo)).
 
 Los valores por defecto son para desarrollo (administrador `admin@transporte.pa` / `Admin#2026`). Para cambiarlos,
 copiar `.env.example` como `.env` antes del primer arranque. Para borrar también los datos:

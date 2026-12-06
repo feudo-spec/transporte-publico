@@ -1,6 +1,8 @@
 import type { Centavos } from '../types';
 
 export const LIMITE_RECARGA = { minimo: 100, maximo: 10000 } as const;
+/** Ninguna tarjeta puede tener más saldo que esto. */
+export const SALDO_MAXIMO = 5000;
 
 export const formatoDinero = (c: Centavos) =>
   `$${(c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

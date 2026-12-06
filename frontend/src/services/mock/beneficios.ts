@@ -1,73 +1,59 @@
-import type { SolicitudBeneficio, SolicitudDetallada, UUID } from '../../types';
-import { nuevoId } from '../../utils/id';
+import type { Solicitud } from '../../types';
 import type { BeneficiosService } from '../contratos';
-import {
-  buscarUsuario, exigirSesion, fallar, nombreCompleto, responder, usuarioActual,
-} from './comun';
-import { db } from './db';
+import { exigirAdmin, fallar, paginar, responder, usuarioActual } from './comun';
+import { db, siguiente } from './db';
 
-const buscarBeneficio = (id: UUID) =>
-  db.beneficios.find((b) => b.id === id) ?? fallar('NO_ENCONTRADO', 'Beneficio no encontrado');
-
-function detallar(s: SolicitudBeneficio): SolicitudDetallada {
-  const u = buscarUsuario(s.usuarioId);
-  return { ...s, beneficio: buscarBeneficio(s.beneficioId), solicitante: { nombre: nombreCompleto(u), cedula: u.cedula } };
-}
+const documentos = new Map<number, Blob>();
 
 export const beneficios: BeneficiosService = {
-  catalogo: () => responder(() => db.beneficios),
+  tipos: () => responder(() => db.tiposBeneficio.filter((t) => t.activo || usuarioActual().rol === 'ADMINISTRADOR')),
 
-  misSolicitudes: () =>
-    responder(() => {
-      const { idUsuario } = usuarioActual();
-      return db.solicitudes
-        .filter((s) => s.usuarioId === idUsuario)
-        .sort((a, b) => b.fechaSolicitud.localeCompare(a.fechaSolicitud))
-        .map(detallar);
-    }),
+  misSolicitudes: () => responder(() =>
+    db.solicitudes.filter((s) => s.idUsuario === usuarioActual().idUsuario).sort((a, b) => b.fechaSolicitud.localeCompare(a.fechaSolicitud))),
 
-  solicitar: (beneficioId, archivo) =>
-    responder(() => {
-      const { idUsuario } = usuarioActual();
-      buscarBeneficio(beneficioId);
-      const ahora = new Date().toISOString();
-      const repetida = db.solicitudes.some(
-        (s) => s.usuarioId === idUsuario && s.beneficioId === beneficioId
-          && (s.estado === 'PENDIENTE' || (s.estado === 'APROBADO' && s.vigenteHasta! > ahora)),
-      );
-      if (repetida) fallar('SOLICITUD_DUPLICADA', 'Ya tienes una solicitud pendiente o vigente para este beneficio');
-      db.solicitudes.push({
-        id: nuevoId(), beneficioId, usuarioId: idUsuario, estado: 'PENDIENTE', fechaSolicitud: ahora,
-        documento: { nombre: archivo.name, tamanoBytes: archivo.size, url: URL.createObjectURL(archivo) },
-      });
-    }, 900),
+  solicitar: (idTipoBeneficio, idTarjeta, documento) => responder(() => {
+    const u = usuarioActual();
+    const t = db.tarjetas.find((x) => x.idTarjeta === idTarjeta);
+    if (!t || t.usuarioId !== u.idUsuario) fallar('TARJETA_AJENA', 'La tarjeta no pertenece al usuario');
+    const abiertas = db.solicitudes.filter((s) => s.idTarjeta === idTarjeta);
+    if (abiertas.some((s) => s.estado === 'PENDIENTE')) fallar('SOLICITUD_PENDIENTE', 'La tarjeta ya tiene una solicitud pendiente');
+    if (abiertas.some((s) => s.asignacion?.estado === 'VIGENTE')) fallar('BENEFICIO_VIGENTE', 'La tarjeta ya tiene un beneficio vigente');
+    const tipo = db.tiposBeneficio.find((x) => x.idTipoBeneficio === idTipoBeneficio)!;
+    const idSolicitud = ++siguiente.solicitud;
+    documentos.set(idSolicitud, documento);
+    const solicitud: Solicitud = {
+      idSolicitud, idUsuario: u.idUsuario, idTarjeta, estado: 'PENDIENTE', documentoUrl: `/api/beneficios/solicitudes/${idSolicitud}/documento`,
+      tipoBeneficio: { idTipoBeneficio, nombre: tipo.nombre, porcentajeDescuento: tipo.porcentajeDescuento },
+      motivoRechazo: null, fechaSolicitud: new Date().toISOString(), fechaResolucion: null,
+    };
+    db.solicitudes.push(solicitud);
+    return solicitud;
+  }, 700),
 
-  pendientes: () =>
-    responder(() => {
-      exigirSesion('ADMINISTRADOR');
-      return db.solicitudes
-        .filter((s) => s.estado === 'PENDIENTE')
-        .sort((a, b) => a.fechaSolicitud.localeCompare(b.fechaSolicitud))
-        .map(detallar);
-    }),
+  pendientes: (pagina) => responder(() => {
+    exigirAdmin();
+    return paginar(db.solicitudes.filter((s) => s.estado === 'PENDIENTE').sort((a, b) => a.fechaSolicitud.localeCompare(b.fechaSolicitud)), pagina);
+  }),
 
-  resolver: (solicitudId, resolucion) =>
-    responder(() => {
-      exigirSesion('ADMINISTRADOR');
-      const s = db.solicitudes.find((x) => x.id === solicitudId) ?? fallar('NO_ENCONTRADO', 'Solicitud no encontrada');
-      if (s.estado !== 'PENDIENTE') fallar('SOLICITUD_RESUELTA', 'La solicitud ya fue resuelta');
-      s.fechaResolucion = new Date().toISOString();
-      if (resolucion.estado === 'RECHAZADO') {
-        Object.assign(s, resolucion);
-        return;
-      }
-      const beneficio = buscarBeneficio(s.beneficioId);
-      const vence = new Date();
-      vence.setMonth(vence.getMonth() + beneficio.vigenciaMeses);
-      Object.assign(s, { estado: 'APROBADO', vigenteHasta: vence.toISOString() });
-      // Equivale al evento BeneficioAprobado que consume tarjetas-service.
-      db.tarjetas
-        .filter((t) => t.usuarioId === s.usuarioId)
-        .forEach((t) => { t.porcentajeDescuento = beneficio.porcentajeDescuento; });
-    }, 700),
+  resolver: (idSolicitud, resolucion) => responder(() => {
+    exigirAdmin();
+    const s = db.solicitudes.find((x) => x.idSolicitud === idSolicitud) ?? fallar('SOLICITUD_NO_ENCONTRADA', 'Solicitud no encontrada');
+    if (s.estado !== 'PENDIENTE') fallar('SOLICITUD_YA_RESUELTA', 'La solicitud ya fue resuelta');
+    s.estado = resolucion.estado;
+    s.fechaResolucion = new Date().toISOString();
+    if (resolucion.estado === 'RECHAZADA') {
+      s.motivoRechazo = resolucion.motivoRechazo;
+      return s;
+    }
+    const tipo = db.tiposBeneficio.find((t) => t.idTipoBeneficio === s.tipoBeneficio.idTipoBeneficio)!;
+    const fin = new Date();
+    fin.setMonth(fin.getMonth() + tipo.vigenciaMeses);
+    s.asignacion = { idAsignacion: idSolicitud, fechaInicio: new Date().toISOString().slice(0, 10), fechaFin: fin.toISOString().slice(0, 10), estado: 'VIGENTE' };
+    const tarjeta = db.tarjetas.find((t) => t.idTarjeta === s.idTarjeta);
+    if (tarjeta) tarjeta.porcentajeDescuento = tipo.porcentajeDescuento;
+    return s;
+  }),
+
+  documento: (solicitud) => responder(() =>
+    documentos.get(solicitud.idSolicitud) ?? new Blob(['Documento de ejemplo (datos simulados)'], { type: 'text/plain' })),
 };

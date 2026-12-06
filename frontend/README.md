@@ -1,20 +1,37 @@
 # Frontend · Plataforma de Transporte Público
 
-React + TypeScript + Vite + Tailwind CSS + `lucide-react`. Funciona sin backend, con datos simulados en memoria
-(se reinician al recargar la página, y también se cierra la sesión).
+React 19 + TypeScript + Vite + Tailwind CSS + `lucide-react`. Habla con el backend solo a través de la API Gateway
+(`/api/**`). También puede funcionar sin backend, con datos simulados en el navegador.
 
 ## Ejecutar
 
-Requiere Node 20.19+ o 22.12+.
+Con `docker compose up -d --build` en la raíz el frontend queda en `http://localhost`: el contenedor compila la app y
+la sirve con Nginx, que manda `/api` a la Gateway (`Dockerfile` y `nginx.conf`).
+
+Para desarrollar sin reconstruir la imagen (requiere Node 20.19+ o 22.12+):
 
 ```bash
 npm install
-npm run dev        # desarrollo
+npm run dev        # http://localhost:5173, reenvía /api a la Gateway
 npm run build      # tsc + build de producción en dist/
 npm run preview    # sirve dist/
 ```
 
-## Cuentas de prueba (contraseña `Demo2026*`)
+Variables (opcionales, en `frontend/.env`; ver `.env.example`):
+
+| Variable | Valor por defecto | Para qué |
+|---|---|---|
+| `VITE_USAR_MOCK` | `false` | `true` usa los datos simulados en vez de la Gateway |
+| `VITE_GATEWAY_URL` | `http://localhost:8080` | A dónde manda `/api` el servidor de desarrollo |
+
+Con el backend levantado (`docker compose up` en la raíz) entra con el administrador de `ADMIN_CORREO` /
+`ADMIN_PASSWORD` o regístrate como usuario. La recarga redirige a PayPal sandbox y vuelve a
+`/recargas/paypal/retorno`, por eso `FRONTEND_URL` del backend debe apuntar a donde corre el front.
+
+## Datos simulados (`VITE_USAR_MOCK=true`)
+
+En la pantalla de inicio aparecen botones de acceso rápido. Los datos viven en memoria y se reinician al recargar
+la página. Contraseña de las cuentas: `Demo2026*`.
 
 | Correo | Para probar |
 |---|---|
@@ -22,44 +39,24 @@ npm run preview    # sirve dist/
 | `admin@correo.pa` | Administrador |
 | `rosa@correo.pa` | Cuenta desactivada |
 
-Para agregar un dependiente usa la cédula `8-1111-2222`. El selector **Usuario / Admin** cambia de vista sin
-cerrar sesión (solo existe para el prototipo).
+Para agregar un dependiente usa la cédula `8-1111-2222`.
 
 ## Estructura (`src/`)
 
 | Carpeta | Contenido |
 |---|---|
-| `types/` | Entidades y DTOs |
-| `services/` | `contratos.ts` (interfaces y endpoint de cada operación), `mock/` (implementación simulada) |
+| `types/` | Los DTOs tal como los devuelve el backend (montos en centavos) |
+| `services/` | `contratos.ts` (interfaces), `http/` (Gateway), `mock/` (datos simulados), sesión y errores |
 | `context/`, `hooks/`, `utils/` | Sesión, avisos, consultas, formularios, dinero, fechas, validaciones |
 | `components/` | Interfaz reutilizable, tarjetas, movimientos y layout |
 | `features/` | Una carpeta por módulo |
 
-## Conectar el backend
+## Notas
 
-1. Implementa las interfaces de `services/contratos.ts` con `fetch` hacia `/api/**`, enviando `Authorization: Bearer`.
-2. Cambia el objeto `api` en `services/index.ts` y reemplaza `CUENTAS_DEMO`.
-3. Convierte los importes: el frontend usa **centavos enteros** y el backend decimales (`deDecimal` / `aDecimal`).
-4. Traduce los errores al formato `{ codigo, mensaje }` (`ApiError`).
-
-## Diferencias con el backend actual
-
-| Tema | Estado |
-|---|---|
-| Identificadores | UUID en el frontend, `auth-service`, tarjetas y recargas. |
-| Errores | `recargas-service` devuelve `{ timestamp, status, error }`, distinto del contrato de `auth-service`. |
-| Tarjetas | No hay listado por usuario autenticado ni campo `alias`. |
-| Métodos de pago | No existe `DELETE`. `referencia` debe guardar el token; el frontend envía solo los últimos 4 dígitos. |
-| Registro | `fechaNacimiento` es obligatoria en `auth-service`, por eso el formulario la pide. |
-| Usuarios, transacciones, beneficios, familias | Endpoints y tipos **propuestos**: sus contratos aún están vacíos. |
-| Reactivar usuario | El contrato solo define el evento `UsuarioDesactivado`. |
-| Roles | Se validan solo en la interfaz; el backend debe exigirlos con el token. |
-
-## Reglas de ejemplo (por confirmar)
-
-- Recargas de $1.00 a $100.00; límite familiar de $1.00 a $500.00 al mes (aplica a toda recarga a tarjetas del dependiente).
-- Beneficios: estudiantil 30 %, jubilados 50 %, discapacidad 40 %. Al aprobar uno, su porcentaje reemplaza al anterior,
-  como hace `tarjetas-service`.
-- Tarifas del historial: Metro $0.35, Metrobus $0.25.
+- El token va en `sessionStorage`: sobrevive a recargar la página y a la vuelta de PayPal. Si el access token
+  vence se renueva con el refresh token; si eso falla se vuelve al login.
+- El rol sale del token. Las pantallas de administrador solo ocultan opciones: el backend valida el rol.
+- El nombre que se le pone a una tarjeta se guarda solo en el navegador.
+- Montos: el front trabaja en centavos enteros y convierte a decimales al hablar con la Gateway.
+- Recargas de $1.00 a $100.00, sin que la tarjeta pase de $50.00 de saldo; límite familiar de $1.00 a $500.00 al mes.
 - Documentos de soporte: PDF, JPG o PNG de hasta 5 MB.
-- El vencimiento de un beneficio no retira el descuento en la simulación (en el sistema lo haría `BeneficioVencido`).

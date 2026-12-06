@@ -1,86 +1,76 @@
-import type { MetodoPago, Recarga, Tarjeta } from '../../types';
-import { formatoDinero, LIMITE_RECARGA } from '../../utils/dinero';
+import type { Recarga } from '../../types';
+import { SALDO_MAXIMO } from '../../utils/dinero';
 import { nuevoId } from '../../utils/id';
 import type { RecargasService } from '../contratos';
-import {
-  buscarUsuario, fallar, limiteDe, nombreCompleto, recargadoEsteMes, responder, usuarioActual,
-} from './comun';
-import { db } from './db';
+import { fallar, grupoDeTitular, recargadoEsteMes, responder, usuarioActual } from './comun';
+import { db, siguiente } from './db';
 
-const NOMBRES = { VISA: 'Visa', MASTERCARD: 'Mastercard', YAPPY: 'Yappy', ACH: 'ACH' } as const;
-
-/** Tarjetas propias y de los dependientes del usuario. */
-function destinosDe(titularId: string) {
-  const dependientes = db.grupos.find((g) => g.titularId === titularId)?.miembros.map((m) => m.usuarioId) ?? [];
-  return [titularId, ...dependientes].flatMap((usuarioId) => {
-    const limite = limiteDe(usuarioId);
-    return db.tarjetas
-      .filter((t) => t.usuarioId === usuarioId)
-      .map((tarjeta: Tarjeta) => ({
-        tarjeta,
-        tarjetaId: tarjeta.id,
-        dependiente: usuarioId === titularId ? undefined : nombreCompleto(buscarUsuario(usuarioId)),
-        disponibleMensual: limite === undefined ? undefined : Math.max(0, limite - recargadoEsteMes(usuarioId)),
-      }));
-  });
-}
-
-const metodosDe = (usuarioId: string) => db.metodosPago.filter((m) => m.usuarioId === usuarioId && m.activo);
+const buscar = (id: string) => {
+  const r = db.recargas.find((x) => x.id === id) ?? fallar('RECURSO_NO_ENCONTRADO', 'Recarga no encontrada');
+  if (r.usuarioId !== usuarioActual().idUsuario) fallar('ACCESO_DENEGADO', 'La recarga no pertenece al usuario');
+  return r;
+};
 
 export const recargas: RecargasService = {
-  destinos: () => responder(() => destinosDe(usuarioActual().idUsuario)),
+  // sin PayPal, el link de aprobación lleva directo a la página de retorno
+  recargar: ({ tarjetaId, monto }) => responder(() => {
+    const u = usuarioActual();
+    const t = db.tarjetas.find((x) => x.idTarjeta === tarjetaId) ?? fallar('TARJETA_NO_ENCONTRADA', 'Tarjeta no encontrada');
+    const dependiente = grupoDeTitular(u.idUsuario)?.miembros.find((m) => m.usuarioId === t.usuarioId);
+    if (t.usuarioId !== u.idUsuario && !dependiente) fallar('TARJETA_AJENA', 'La tarjeta no es tuya ni de un dependiente');
+    if (t.saldo + monto > SALDO_MAXIMO) fallar('SALDO_MAXIMO_EXCEDIDO', 'La tarjeta no puede tener más de $50.00 de saldo');
+    if (dependiente && recargadoEsteMes(dependiente.usuarioId) + monto > dependiente.limiteMensualRecarga) {
+      fallar('LIMITE_MENSUAL', 'La recarga supera el límite mensual familiar');
+    }
+    const recarga: Recarga = {
+      id: nuevoId(), tarjetaId, usuarioId: u.idUsuario, metodoPagoId: null, monto, estado: 'PENDIENTE',
+      referenciaPasarela: null, motivoRechazo: null, fechaSolicitud: new Date().toISOString(), fechaConfirmacion: null,
+    };
+    db.recargas.unshift(recarga);
+    return { ...recarga, urlAprobacion: `/recargas/paypal/retorno?recarga=${recarga.id}&token=SIMULADO` };
+  }, 500),
 
-  recargar: ({ tarjetaId, metodoPagoId, monto }) =>
-    responder(() => {
-      const { idUsuario } = usuarioActual();
-      const destino = destinosDe(idUsuario).find((d) => d.tarjetaId === tarjetaId)
-        ?? fallar('NO_ENCONTRADO', 'Tarjeta no encontrada');
-      const metodo = metodosDe(idUsuario).find((m) => m.id === metodoPagoId)
-        ?? fallar('METODO_INVALIDO', 'El método de pago ya no está disponible');
-      if (destino.tarjeta.estado !== 'ACTIVA') fallar('TARJETA_INACTIVA', 'La tarjeta no está activa');
-      if (!Number.isInteger(monto) || monto < LIMITE_RECARGA.minimo || monto > LIMITE_RECARGA.maximo) {
-        fallar('VALIDACION', 'El monto está fuera de los límites permitidos');
-      }
-      if (destino.disponibleMensual !== undefined && monto > destino.disponibleMensual) {
-        fallar('LIMITE_MENSUAL', `Supera el límite familiar: quedan ${formatoDinero(destino.disponibleMensual)} este mes`);
-      }
-
-      const saldoAnterior = destino.tarjeta.saldo;
-      const saldoNuevo = saldoAnterior + monto;
-      destino.tarjeta.saldo = saldoNuevo;
-      const recarga: Recarga = {
-        id: nuevoId(), tarjetaId, metodoPagoId, monto, usuarioId: idUsuario, estado: 'APROBADA',
-        referenciaPago: `REC-${Date.now()}`, fechaRecarga: new Date().toISOString(),
-      };
-      db.transacciones.push({
-        id: nuevoId(), tipo: 'RECARGA', tarjetaId, monto, saldoResultante: saldoNuevo,
-        fecha: recarga.fechaRecarga, referenciaPago: recarga.referenciaPago,
-        metodoPago: `${NOMBRES[metodo.tipo]} •••• ${metodo.referencia.slice(-4)}`,
-      });
-      return { recarga, saldoAnterior, saldoNuevo };
-    }, 1200),
-
-  metodosPago: () => responder(() => metodosDe(usuarioActual().idUsuario)),
-
-  agregarMetodo: ({ tipo, alias, ultimos4 }) =>
-    responder(() => {
-      const { idUsuario } = usuarioActual();
-      if (metodosDe(idUsuario).some((m) => m.tipo === tipo && m.referencia.endsWith(ultimos4))) {
-        fallar('METODO_DUPLICADO', 'Ya tienes ese método de pago');
-      }
-      const metodo: MetodoPago = {
-        id: nuevoId(), usuarioId: idUsuario, tipo, alias, activo: true,
-        referencia: `tok_${nuevoId().slice(0, 8)}_${ultimos4}`, fechaCreacion: new Date().toISOString(),
-      };
+  confirmar: (id) => responder(() => {
+    const r = buscar(id);
+    if (r.estado !== 'PENDIENTE') return r;
+    const t = db.tarjetas.find((x) => x.idTarjeta === r.tarjetaId)!;
+    t.saldo += r.monto;
+    const n = ++siguiente.transaccion;
+    db.transacciones.unshift({
+      idTransaccion: n, idOperacion: nuevoId(), idTarjeta: t.idTarjeta, tipo: 'RECARGA', naturaleza: 'CREDITO',
+      monto: r.monto, saldoResultante: t.saldo, idReferencia: r.id, fechaHora: new Date().toISOString(), pasaje: null,
+    });
+    let metodo = db.metodosPago.find((m) => m.usuarioId === r.usuarioId);
+    if (!metodo) {
+      metodo = { id: ++siguiente.metodo, usuarioId: r.usuarioId, tipo: 'PAYPAL', alias: usuarioActual().correo, ultimos4: null, activo: true, fechaCreacion: new Date().toISOString() };
       db.metodosPago.push(metodo);
-      return metodo;
-    }, 900),
+    }
+    metodo.activo = true;
+    Object.assign(r, { estado: 'APROBADA', metodoPagoId: metodo.id, referenciaPasarela: `SIM${n}`, fechaConfirmacion: new Date().toISOString() });
+    return r;
+  }, 700),
 
-  eliminarMetodo: (id) =>
-    responder(() => {
-      const metodo = metodosDe(usuarioActual().idUsuario).find((m) => m.id === id)
-        ?? fallar('NO_ENCONTRADO', 'Método de pago no encontrado');
-      // Baja lógica: las recargas anteriores conservan la referencia.
-      metodo.activo = false;
-    }),
+  cancelar: (id) => responder(() => {
+    const r = buscar(id);
+    if (r.estado === 'APROBADA') fallar('OPERACION_INVALIDA', 'La recarga ya se cobró y no se puede cancelar');
+    Object.assign(r, { estado: 'RECHAZADA', motivoRechazo: 'Cancelada por el usuario en PayPal', fechaConfirmacion: new Date().toISOString() });
+    return r;
+  }),
+
+  obtener: (id) => responder(() => buscar(id)),
+
+  listar: () => responder(() => db.recargas.filter((r) => r.usuarioId === usuarioActual().idUsuario)),
+
+  delUsuario: (usuarioId) => responder(() => {
+    const suyas = new Set(db.tarjetas.filter((t) => t.usuarioId === usuarioId).map((t) => t.idTarjeta));
+    return db.recargas.filter((r) => r.usuarioId === usuarioId || suyas.has(r.tarjetaId));
+  }),
+
+  metodosPago: () => responder(() => db.metodosPago.filter((m) => m.usuarioId === usuarioActual().idUsuario && m.activo)),
+
+  eliminarMetodo: (id) => responder(() => {
+    const m = db.metodosPago.find((x) => x.id === id && x.usuarioId === usuarioActual().idUsuario)
+      ?? fallar('RECURSO_NO_ENCONTRADO', 'Método de pago no encontrado');
+    m.activo = false;
+  }),
 };

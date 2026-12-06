@@ -1,48 +1,45 @@
 import type { Centavos, FechaHora, UUID } from './comun';
+import type { Tarjeta } from './tarjetas';
 
-export type TipoMetodoPago = 'VISA' | 'MASTERCARD' | 'YAPPY' | 'ACH';
-
+/** La cuenta PayPal con la que el usuario pagó una recarga. */
 export interface MetodoPago {
-  id: UUID;
+  id: number;
   usuarioId: UUID;
-  tipo: TipoMetodoPago;
-  alias: string;
-  /** Token del proveedor. Solo sus últimos 4 caracteres se muestran. */
-  referencia: string;
+  tipo: string;
+  /** Correo de la cuenta PayPal. */
+  alias: string | null;
+  ultimos4: string | null;
   activo: boolean;
   fechaCreacion: FechaHora;
 }
 
-/**
- * POST /api/metodos-pago. El prototipo recibe únicamente los últimos 4 dígitos; en producción
- * el proveedor de pagos capturaría los datos y devolvería el token.
- */
-export interface CrearMetodoPagoRequest {
-  tipo: TipoMetodoPago;
-  alias: string;
-  ultimos4: string;
-}
+export type EstadoRecarga = 'PENDIENTE' | 'APROBADA' | 'RECHAZADA';
 
-/** POST /api/recargas (el usuario se toma de la sesión). */
-export interface RecargaRequest {
-  tarjetaId: UUID;
-  metodoPagoId: UUID;
-  monto: Centavos;
-}
-
-export interface Recarga extends RecargaRequest {
+export interface Recarga {
   id: UUID;
+  tarjetaId: number;
   usuarioId: UUID;
-  estado: 'APROBADA' | 'RECHAZADA';
-  referenciaPago: string;
-  fechaRecarga: FechaHora;
+  metodoPagoId: number | null;
+  monto: Centavos;
+  estado: EstadoRecarga;
+  referenciaPasarela: string | null;
+  /** Link de PayPal para aprobar el pago; solo viene al crear la recarga. */
+  urlAprobacion?: string | null;
+  motivoRechazo: string | null;
+  fechaSolicitud: FechaHora;
+  fechaConfirmacion: FechaHora | null;
+}
+
+export interface RecargaRequest {
+  tarjetaId: number;
+  monto: Centavos;
 }
 
 /** Tarjeta que el usuario puede recargar: propia o de un dependiente. */
 export interface DestinoRecarga {
-  tarjetaId: UUID;
+  tarjeta: Tarjeta;
   /** Nombre del dependiente; ausente si la tarjeta es propia. */
   dependiente?: string;
-  /** Disponible del límite mensual familiar; ausente si no tiene límite. */
+  /** Lo que le queda del límite familiar este mes; ausente si no tiene límite. */
   disponibleMensual?: Centavos;
 }
