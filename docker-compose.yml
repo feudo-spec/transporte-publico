@@ -129,7 +129,7 @@ services:
       PAYPAL_CLIENT_ID: ${PAYPAL_CLIENT_ID:-}
       PAYPAL_CLIENT_SECRET: ${PAYPAL_CLIENT_SECRET:-}
       # a donde PayPal devuelve al usuario despues de aprobar el pago
-      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost}
     depends_on:
       postgres:
         condition: service_healthy
@@ -192,8 +192,9 @@ services:
       BENEFICIOS_SERVICE_URL: http://beneficios-service:8086
       FAMILIA_SERVICE_URL: http://familia-service:8087
       CORS_ORIGENES: ${CORS_ORIGENES:-http://localhost:5173,http://localhost}
+    # solo desde la propia maquina; desde afuera se entra por el frontend
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     depends_on:
       - auth-service
       - usuarios-service
@@ -202,6 +203,16 @@ services:
       - recargas-service
       - transacciones-service
       - beneficios-service
+    networks:
+      - interna
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "80:80"
+    depends_on:
+      - api-gateway
     networks:
       - interna
     restart: unless-stopped
