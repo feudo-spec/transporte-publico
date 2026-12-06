@@ -38,6 +38,7 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 
 import javax.crypto.spec.SecretKeySpec;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
@@ -103,7 +104,7 @@ class SeguridadTest {
     @Test
     void recargarTarjetaAjenaDevuelve403ConElFormatoDelContrato() throws Exception {
         Long tarjeta = 42L;
-        when(tarjetas.obtener(tarjeta)).thenReturn(new TarjetaDuenoResponse(tarjeta, UUID.randomUUID(), "ACTIVA"));
+        when(tarjetas.obtener(tarjeta)).thenReturn(new TarjetaDuenoResponse(tarjeta, UUID.randomUUID(), "ACTIVA", BigDecimal.ZERO));
         when(familias.titularidad(any(), any())).thenReturn(new TitularidadResponse(ANA, false, null, List.of()));
 
         mvc.perform(post("/api/recargas").header("Authorization", bearer(ANA, "USUARIO"))
@@ -193,7 +194,7 @@ class SeguridadTest {
 
     @Test
     void crearDevuelve201ConElLinkYConfirmarDevuelve202Mientras() throws Exception {
-        when(tarjetas.obtener(42L)).thenReturn(new TarjetaDuenoResponse(42L, ANA, "ACTIVA"));
+        when(tarjetas.obtener(42L)).thenReturn(new TarjetaDuenoResponse(42L, ANA, "ACTIVA", BigDecimal.ZERO));
         when(familias.miembro(any(), any())).thenReturn(new MiembroFamiliarResponse(false, null, null));
         when(recargas.save(any(Recarga.class))).thenAnswer(i -> i.getArgument(0));
         when(paypal.crearOrden(any(), any())).thenReturn(new OrdenCreada("ORDEN-1", "https://paypal/aprobar"));

@@ -130,6 +130,19 @@ class TarjetasIntegracionTest {
     }
 
     @Test
+    void elSaldoNoPuedePasarDeCincuentaDolares() throws Exception {
+        Tarjeta tarjeta = crearConSaldo("10000001", titular, "45.00");
+
+        acreditar("{\"idTarjeta\": %d, \"monto\": 5.01, \"referencia\": \"REC-90\"}".formatted(tarjeta.getIdTarjeta()))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.codigo").value("SALDO_MAXIMO_EXCEDIDO"));
+        acreditar("{\"idTarjeta\": %d, \"monto\": 5, \"referencia\": \"REC-91\"}".formatted(tarjeta.getIdTarjeta()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.saldoNuevo").value(50.00));
+        assertEquals(1, outbox.count());
+    }
+
+    @Test
     void losEventosQuedanEnElOutboxYSePublicanDespues() throws Exception {
         crearConSaldo("10000001", titular, "5.00");
         cobrar("10000001", usoJson(UUID.randomUUID(), "0.85")).andExpect(status().isOk());

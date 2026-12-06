@@ -8,11 +8,13 @@ import com.proyecto.recargas.exception.LimiteMensualException;
 import com.proyecto.recargas.exception.OperacionInvalidaException;
 import com.proyecto.recargas.exception.PagoRechazadoException;
 import com.proyecto.recargas.exception.RecursoNoEncontradoException;
+import com.proyecto.recargas.exception.SaldoMaximoException;
 import com.proyecto.recargas.exception.ServicioNoDisponibleException;
 import com.proyecto.recargas.exception.TarjetaAjenaException;
 import com.proyecto.recargas.feign.FamiliaClient;
 import com.proyecto.recargas.feign.MiembroFamiliarResponse;
 import com.proyecto.recargas.feign.TarjetaClient;
+import com.proyecto.recargas.feign.TarjetaDuenoResponse;
 import com.proyecto.recargas.feign.TitularidadResponse;
 import com.proyecto.recargas.pasarela.OrdenCreada;
 import com.proyecto.recargas.pasarela.PasarelaNoDisponibleException;
@@ -25,6 +27,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.time.ZoneId;
@@ -40,6 +43,7 @@ public class RecargaService {
 
     /** El mes del límite familiar se cuenta en hora de Panamá. */
     private static final ZoneId PANAMA = ZoneId.of("America/Panama");
+    private static final BigDecimal SALDO_MAXIMO = new BigDecimal("50.00");
 
     private final RecargaRepository recargaRepository;
     private final TarjetaClient tarjetaClient;
@@ -56,8 +60,10 @@ public class RecargaService {
      */
     public RecargaResponse recargar(RecargaRequest request, UUID usuarioId, String autorizacion) {
         // el límite depende del dueño de la tarjeta, no de quien paga
-        UUID destino = consultarDueno(request.getTarjetaId());
+        TarjetaDuenoResponse tarjeta = consultarTarjeta(request.getTarjetaId());
+        UUID destino = tarjeta.idUsuario();
         exigirPropiaODeDependiente(destino, usuarioId, autorizacion);
+        validarSaldoMaximo(tarjeta, request.getMonto());
         BigDecimal limite = destino == null ? null : consultarLimite(destino, autorizacion);
 
         Recarga recarga;
@@ -173,9 +179,21 @@ public class RecargaService {
         }
     }
 
-    private UUID consultarDueno(Long tarjetaId) {
+    // se revisa antes de cobrar en PayPal; tarjetas-service lo vuelve a revisar al acreditar
+    private void validarSaldoMaximo(TarjetaDuenoResponse tarjeta, BigDecimal monto) {
+        if (tarjeta.saldo() == null) {
+            return;
+        }
+        BigDecimal disponible = SALDO_MAXIMO.subtract(tarjeta.saldo()).max(BigDecimal.ZERO);
+        if (monto.compareTo(disponible) > 0) {
+            throw new SaldoMaximoException("La tarjeta no puede tener más de $" + SALDO_MAXIMO
+                    + " de saldo; puedes recargar hasta $" + disponible.setScale(2, RoundingMode.DOWN));
+        }
+    }
+
+    private TarjetaDuenoResponse consultarTarjeta(Long tarjetaId) {
         try {
-            return tarjetaClient.obtener(tarjetaId).idUsuario();
+            return tarjetaClient.obtener(tarjetaId);
         } catch (FeignException.NotFound e) {
             throw new RecursoNoEncontradoException("Tarjeta no encontrada: id " + tarjetaId);
         } catch (FeignException e) {

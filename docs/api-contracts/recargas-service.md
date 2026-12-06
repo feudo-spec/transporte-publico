@@ -164,6 +164,7 @@ Códigos de `POST /api/recargas`:
 | 403 `TARJETA_AJENA` | La tarjeta no es del usuario ni de un dependiente suyo (incluye las tarjetas anónimas) |
 | 404 | Tarjeta inexistente |
 | 422 `LIMITE_MENSUAL` | Supera el límite familiar del mes; no se crea la orden |
+| 422 `SALDO_MAXIMO_EXCEDIDO` | Con la recarga la tarjeta pasaría de $50.00; no se crea la orden |
 | 503 | No se pudo consultar la tarjeta o la cuenta familiar, o PayPal no respondió |
 
 ### GET /api/recargas
@@ -274,6 +275,6 @@ Todos los errores usan el mismo formato:
 | 404 | `RECURSO_NO_ENCONTRADO`, `TARJETA_NO_ENCONTRADA`, `NO_ENCONTRADO` (ruta inexistente) |
 | 405 | `METODO_NO_PERMITIDO` |
 | 415 | `VALIDACION` (Content-Type no soportado) |
-| 422 | `OPERACION_INVALIDA`, `LIMITE_MENSUAL`, `PAGO_RECHAZADO` |
+| 422 | `OPERACION_INVALIDA`, `LIMITE_MENSUAL`, `SALDO_MAXIMO_EXCEDIDO`, `PAGO_RECHAZADO` |
 | 500 | `ERROR_INTERNO` |
 | 503 | `SERVICIO_NO_DISPONIBLE` |

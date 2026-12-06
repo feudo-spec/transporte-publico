@@ -8,6 +8,7 @@ import com.proyecto.recargas.exception.LimiteMensualException;
 import com.proyecto.recargas.exception.OperacionInvalidaException;
 import com.proyecto.recargas.exception.PagoRechazadoException;
 import com.proyecto.recargas.exception.ServicioNoDisponibleException;
+import com.proyecto.recargas.exception.SaldoMaximoException;
 import com.proyecto.recargas.exception.TarjetaAjenaException;
 import com.proyecto.recargas.feign.AcreditarRequest;
 import com.proyecto.recargas.feign.FamiliaClient;
@@ -65,7 +66,7 @@ class RecargaServiceTest {
             }
             return m;
         });
-        when(tarjetas.obtener(TARJETA)).thenReturn(new TarjetaDuenoResponse(TARJETA, DUENO, "ACTIVA"));
+        when(tarjetas.obtener(TARJETA)).thenReturn(new TarjetaDuenoResponse(TARJETA, DUENO, "ACTIVA", BigDecimal.ZERO));
         when(familias.miembro(DUENO, TOKEN)).thenReturn(new MiembroFamiliarResponse(false, null, null));
         when(familias.titularidad(USUARIO, TOKEN))
                 .thenReturn(new TitularidadResponse(USUARIO, true, 1L, List.of(DUENO)));
@@ -86,7 +87,7 @@ class RecargaServiceTest {
 
     @Test
     void recargarUnaTarjetaPropiaNoConsultaLaCuentaFamiliar() {
-        when(tarjetas.obtener(TARJETA)).thenReturn(new TarjetaDuenoResponse(TARJETA, USUARIO, "ACTIVA"));
+        when(tarjetas.obtener(TARJETA)).thenReturn(new TarjetaDuenoResponse(TARJETA, USUARIO, "ACTIVA", BigDecimal.ZERO));
         when(familias.miembro(USUARIO, TOKEN)).thenReturn(new MiembroFamiliarResponse(false, null, null));
 
         service.recargar(request(), USUARIO, TOKEN);
@@ -100,6 +101,15 @@ class RecargaServiceTest {
                 .thenReturn(new TitularidadResponse(USUARIO, false, null, List.of()));
 
         assertThrows(TarjetaAjenaException.class, () -> service.recargar(request(), USUARIO, TOKEN));
+        verifyNoInteractions(paypal, recargas);
+    }
+
+    @Test
+    void noCreaElPagoSiLaTarjetaPasariaDeCincuentaDolares() {
+        when(tarjetas.obtener(TARJETA)).thenReturn(new TarjetaDuenoResponse(TARJETA, DUENO, "ACTIVA", new BigDecimal("47.50")));
+
+        SaldoMaximoException e = assertThrows(SaldoMaximoException.class, () -> service.recargar(request(), USUARIO, TOKEN));
+        assertTrue(e.getMessage().contains("2.50"));
         verifyNoInteractions(paypal, recargas);
     }
 

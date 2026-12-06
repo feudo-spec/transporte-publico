@@ -34,6 +34,11 @@ public class GlobalExceptionHandler {
         return responder(HttpStatus.UNPROCESSABLE_ENTITY, "SALDO_INSUFICIENTE", e.getMessage(), request);
     }
 
+    @ExceptionHandler(SaldoMaximoException.class)
+    public ResponseEntity<ErrorResponse> saldoMaximo(SaldoMaximoException e, HttpServletRequest request) {
+        return responder(HttpStatus.UNPROCESSABLE_ENTITY, "SALDO_MAXIMO_EXCEDIDO", e.getMessage(), request);
+    }
+
     @ExceptionHandler(OperacionInvalidaException.class)
     public ResponseEntity<ErrorResponse> invalida(OperacionInvalidaException e, HttpServletRequest request) {
         return responder(HttpStatus.UNPROCESSABLE_ENTITY, "OPERACION_INVALIDA", e.getMessage(), request);
