@@ -132,7 +132,9 @@ public class AuthService {
         if (!clienteValido) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "CLIENTE_INVALIDO", "Cliente o secreto incorrectos");
         }
-        return new OAuthTokenResponse(jwtService.generarParaCliente(clientId), "Bearer",
+        Rol validador = rolRepository.findByNombre(Rol.VALIDADOR)
+                .orElseThrow(() -> new IllegalStateException("Falta el rol VALIDADOR"));
+        return new OAuthTokenResponse(jwtService.generarParaCliente(clientId, validador), "Bearer",
                 jwtService.getVigenciaSegundos(), null);
     }
 

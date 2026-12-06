@@ -6,13 +6,19 @@
 import type {
   ActualizarPerfilRequest, AgregarMiembroRequest, Centavos, FiltroPagos, FiltroTransacciones, FiltroUsuarios,
   GrupoFamiliar, LoginRequest, MetodoPago, PagoPasaje, Pagina, Recarga, RecargaRequest, RegistroRequest,
-  ResolucionRequest, Solicitud, Tarjeta, TipoBeneficio, TipoTarjetaEspecial, TokenResponse, Transaccion, Usuario, UUID,
+  ResolucionRequest, Rol, RolInfo, Solicitud, Tarjeta, TipoBeneficio, TipoTarjetaEspecial, TokenResponse, Transaccion,
+  Usuario, UUID,
 } from '../types';
 
 export interface AuthService {
   login(datos: LoginRequest): Promise<TokenResponse>;
   registro(datos: RegistroRequest): Promise<{ idUsuario: UUID }>;
   logout(): Promise<void>;
+  /** Catálogo de roles con sus permisos (solo administrador). */
+  roles(): Promise<RolInfo[]>;
+  /** Rol de cada usuario; los que no aparecen no tienen credencial. */
+  rolesDe(ids: UUID[]): Promise<Record<UUID, Rol>>;
+  asignarRol(idUsuario: UUID, rol: Rol): Promise<void>;
 }
 
 export interface UsuariosService {

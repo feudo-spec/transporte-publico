@@ -78,6 +78,6 @@ public class SolicitudController {
     @PutMapping("/{idSolicitud}/resolucion")
     public SolicitudResponse resolver(@AuthenticationPrincipal Jwt jwt, @PathVariable Long idSolicitud,
                                       @Valid @RequestBody ResolucionRequest request) {
-        return solicitudService.resolver(idSolicitud, TokenUtil.idUsuario(jwt), request);
+        return solicitudService.resolver(idSolicitud, TokenUtil.idUsuario(jwt), jwt.getTokenValue(), request);
     }
 }

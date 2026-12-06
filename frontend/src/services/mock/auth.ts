@@ -1,7 +1,7 @@
 import { nuevoId } from '../../utils/id';
 import type { AuthService } from '../contratos';
 import { guardarTokens } from '../sesionGuardada';
-import { fallar, responder } from './comun';
+import { exigirAdmin, fallar, responder } from './comun';
 import { db } from './db';
 
 const mismoTexto = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -32,4 +32,32 @@ export const auth: AuthService = {
     }),
 
   logout: () => responder(() => { guardarTokens(null); }, 100),
+
+  roles: () => responder(() => {
+    exigirAdmin();
+    return ROLES;
+  }),
+
+  rolesDe: (ids) => responder(() => {
+    exigirAdmin();
+    return Object.fromEntries(db.usuarios.filter((u) => ids.includes(u.idUsuario)).map((u) => [u.idUsuario, u.rol]));
+  }),
+
+  asignarRol: (idUsuario, rol) => responder(() => {
+    const yo = exigirAdmin();
+    const u = db.usuarios.find((x) => x.idUsuario === idUsuario) ?? fallar('USUARIO_NO_ENCONTRADO', 'El usuario no existe');
+    if (u.idUsuario === yo.idUsuario && rol !== 'ADMINISTRADOR') {
+      fallar('OPERACION_INVALIDA', 'No puedes quitarte el rol de administrador a ti mismo');
+    }
+    u.rol = rol;
+  }),
 };
+
+const ROLES = [
+  {
+    nombre: 'USUARIO', descripcion: 'Usuario de la tarjeta de transporte',
+    permisos: ['BENEFICIO_SOLICITAR', 'FAMILIA_ADMINISTRAR', 'HISTORIAL_CONSULTAR', 'PERFIL_GESTIONAR', 'RECARGA_REALIZAR', 'TARJETA_CONSULTAR'],
+  },
+  { nombre: 'ADMINISTRADOR', descripcion: 'Gestiona usuarios y beneficios', permisos: ['BENEFICIO_EVALUAR', 'ROL_ASIGNAR', 'USUARIO_ADMINISTRAR'] },
+  { nombre: 'VALIDADOR', descripcion: 'Cliente del simulador de validadores de Metro y Metrobus', permisos: ['TARJETA_REGISTRAR_USO'] },
+];

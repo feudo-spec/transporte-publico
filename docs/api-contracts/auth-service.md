@@ -43,6 +43,7 @@ Servicio responsable de las credenciales, los roles y la emisión de tokens JWT.
   "sub": "b3f1c9e2-5a41-4c7e-9d0a-1f2e3a4b5c6d",
   "correo": "ana@mail.com",
   "roles": ["USUARIO"],
+  "permisos": ["BENEFICIO_SOLICITAR", "FAMILIA_ADMINISTRAR", "HISTORIAL_CONSULTAR", "PERFIL_GESTIONAR", "RECARGA_REALIZAR", "TARJETA_CONSULTAR"],
   "iat": 1763209800,
   "exp": 1763210700
 }
@@ -50,7 +51,14 @@ Servicio responsable de las credenciales, los roles y la emisión de tokens JWT.
 
 - `sub` = `idUsuario` (UUID).
 - `roles`: `USUARIO`, `ADMINISTRADOR` o `VALIDADOR`. En Spring Security se mapean a `ROLE_<rol>`.
-- El simulador de validadores usa client credentials y recibe un token con `roles: ["VALIDADOR"]` y `sub` = id del cliente.
+- `permisos`: los códigos de `PERMISO` de todos sus roles (tabla `ROL_PERMISO`). auth-service los usa como autoridades sin prefijo; por ejemplo, asignar roles exige `ROL_ASIGNAR`.
+- El simulador de validadores usa client credentials y recibe un token con `roles: ["VALIDADOR"]`, `permisos: ["TARJETA_REGISTRAR_USO"]` y `sub` = id del cliente.
+
+| Rol | Permisos |
+|---|---|
+| `USUARIO` | `PERFIL_GESTIONAR`, `TARJETA_CONSULTAR`, `RECARGA_REALIZAR`, `HISTORIAL_CONSULTAR`, `BENEFICIO_SOLICITAR`, `FAMILIA_ADMINISTRAR` |
+| `ADMINISTRADOR` | `USUARIO_ADMINISTRAR`, `BENEFICIO_EVALUAR`, `ROL_ASIGNAR` |
+| `VALIDADOR` | `TARJETA_REGISTRAR_USO` |
 
 **Refresh token** (vigencia 7 días): cadena opaca guardada en `REFRESH_TOKEN`, revocable.
 
@@ -124,6 +132,37 @@ Formulario `application/x-www-form-urlencoded`. Según `grant_type`:
 ```
 
 Errores: 400 `VALIDACION` (falta un parámetro o `grant_type` no soportado), 401 `CREDENCIALES_INVALIDAS` (password), 401 `CLIENTE_INVALIDO` (client_credentials), 403 `USUARIO_DESACTIVADO` (password).
+
+### Roles y permisos — permiso `ROL_ASIGNAR` (administrador)
+
+```
+GET /api/auth/roles
+```
+Catálogo de roles con sus permisos:
+```json
+[{ "nombre": "ADMINISTRADOR", "descripcion": "Gestiona usuarios y beneficios", "permisos": ["BENEFICIO_EVALUAR", "ROL_ASIGNAR", "USUARIO_ADMINISTRAR"] }]
+```
+
+```
+GET /api/auth/credenciales/roles?ids=<uuid>,<uuid>
+```
+Roles de varios usuarios: `[{ "idUsuario": "...", "roles": ["USUARIO"] }]`. Los ids sin credencial no aparecen.
+
+```
+PUT /api/auth/credenciales/{idUsuario}/roles
+```
+```json
+// Request: reemplaza los roles del usuario
+{ "roles": ["ADMINISTRADOR"] }
+// Response 200
+{ "idUsuario": "...", "roles": ["ADMINISTRADOR"] }
+```
+
+- Solo se asignan `USUARIO` y `ADMINISTRADOR`; `VALIDADOR` es del simulador (400 `VALIDACION`).
+- Un administrador no puede quitarse a sí mismo el rol `ADMINISTRADOR` (409 `OPERACION_INVALIDA`).
+- El cambio aplica en el siguiente token del usuario: al renovarlo (máximo 15 minutos) o al iniciar sesión.
+
+Códigos: 200, 400, 401, 403 (sin `ROL_ASIGNAR`), 404 `USUARIO_NO_ENCONTRADO`, 409.
 
 ### Rutas públicas (no requieren token)
 

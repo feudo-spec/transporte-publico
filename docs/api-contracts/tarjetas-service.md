@@ -192,7 +192,8 @@ X-Internal-Key: <INTERNAL_API_KEY>
   "idTarjeta": 42,
   "idUsuario": "00000000-0000-4000-8000-000000000001",
   "estado": "ACTIVA",
-  "saldo": 10.00
+  "saldo": 10.00,
+  "fechaVencimiento": null
 }
 ```
 

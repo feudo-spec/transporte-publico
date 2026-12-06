@@ -163,6 +163,7 @@ Códigos de `POST /api/recargas`:
 | 401 / 403 | Sin token válido o rol no permitido |
 | 403 `TARJETA_AJENA` | La tarjeta no es del usuario ni de un dependiente suyo (incluye las tarjetas anónimas) |
 | 404 | Tarjeta inexistente |
+| 422 `OPERACION_INVALIDA` | La tarjeta está bloqueada o vencida; no se crea la orden |
 | 422 `LIMITE_MENSUAL` | Supera el límite familiar del mes; no se crea la orden |
 | 422 `SALDO_MAXIMO_EXCEDIDO` | Con la recarga la tarjeta pasaría de $50.00; no se crea la orden |
 | 503 | No se pudo consultar la tarjeta o la cuenta familiar, o PayPal no respondió |

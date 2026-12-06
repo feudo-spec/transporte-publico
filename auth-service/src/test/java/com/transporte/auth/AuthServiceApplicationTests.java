@@ -26,6 +26,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -104,6 +105,50 @@ class AuthServiceApplicationTests {
         assertThat(jwt.getClaimAsString("correo")).isEqualTo("login@mail.com");
         assertThat(jwt.getClaimAsStringList("roles")).containsExactly("USUARIO");
         assertThat(jwt.getHeaders().get("alg")).isEqualTo("HS256");
+    }
+
+    @Test
+    void elAdministradorAsignaRolesYElTokenLlevaLosPermisos() throws Exception {
+        String idUsuario = registrar("rol@mail.com");
+        JsonNode usuario = login("rol@mail.com", PASSWORD);
+        String tokenAdmin = login("admin@transporte.pa", "Admin#2026").path("accessToken").asString();
+        String cuerpo = "{\"roles\": [\"ADMINISTRADOR\"]}";
+
+        Jwt jwtUsuario = jwtDecoder.decode(usuario.path("accessToken").asString());
+        assertThat(jwtUsuario.getClaimAsStringList("permisos")).contains("RECARGA_REALIZAR").doesNotContain("ROL_ASIGNAR");
+        mockMvc.perform(put("/api/auth/credenciales/" + idUsuario + "/roles")
+                        .header("Authorization", "Bearer " + usuario.path("accessToken").asString())
+                        .contentType(MediaType.APPLICATION_JSON).content(cuerpo))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(put("/api/auth/credenciales/" + idUsuario + "/roles")
+                        .header("Authorization", "Bearer " + tokenAdmin)
+                        .contentType(MediaType.APPLICATION_JSON).content(cuerpo))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.roles[0]").value("ADMINISTRADOR"));
+        mockMvc.perform(put("/api/auth/credenciales/" + idUsuario + "/roles")
+                        .header("Authorization", "Bearer " + tokenAdmin)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"roles\": [\"VALIDADOR\"]}"))
+                .andExpect(status().isBadRequest());
+
+        MvcResult renovado = mockMvc.perform(post("/api/auth/refresh").contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonRefresh(usuario.path("refreshToken").asString())))
+                .andExpect(status().isOk())
+                .andReturn();
+        Jwt nuevo = jwtDecoder.decode(objectMapper.readTree(renovado.getResponse().getContentAsString())
+                .path("accessToken").asString());
+        assertThat(nuevo.getClaimAsStringList("roles")).containsExactly("ADMINISTRADOR");
+        assertThat(nuevo.getClaimAsStringList("permisos")).contains("ROL_ASIGNAR", "USUARIO_ADMINISTRAR");
+
+        String idAdmin = jwtDecoder.decode(tokenAdmin).getSubject();
+        mockMvc.perform(put("/api/auth/credenciales/" + idAdmin + "/roles")
+                        .header("Authorization", "Bearer " + tokenAdmin)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"roles\": [\"USUARIO\"]}"))
+                .andExpect(status().isConflict());
+        mockMvc.perform(get("/api/auth/roles").header("Authorization", "Bearer " + tokenAdmin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[1].nombre").value("ADMINISTRADOR"))
+                .andExpect(jsonPath("$[1].permisos").isArray());
     }
 
     @Test
