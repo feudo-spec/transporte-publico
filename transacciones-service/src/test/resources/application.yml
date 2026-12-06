@@ -1,0 +1,26 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:transacciones_db;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+  rabbitmq:
+    listener:
+      simple:
+        auto-startup: false
+
+transacciones:
+  zona-horaria: America/Panama
+
+tarjetas-service:
+  url: http://localhost:1
+
+jwt:
+  secret: secreto-de-pruebas-con-mas-de-32-caracteres
+
+management:
+  health:
+    rabbit:
+      enabled: false

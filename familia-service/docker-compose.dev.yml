@@ -1,0 +1,38 @@
+services:
+  postgres:
+    image: postgres:17
+    container_name: familia-postgres
+    environment:
+      POSTGRES_DB: familia_db
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+    ports:
+      - "5436:5432"
+    volumes:
+      - familia_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d familia_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  familia-service:
+    build: .
+    container_name: familia-service
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/familia_db
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      JWT_SECRET: ${JWT_SECRET:-secreto-solo-para-desarrollo-local-0123456789}
+      USUARIOS_SERVICE_URL: ${USUARIOS_SERVICE_URL:-http://host.docker.internal:8082}
+      RECARGAS_SERVICE_URL: ${RECARGAS_SERVICE_URL:-http://host.docker.internal:8084}
+    ports:
+      - "8087:8087"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  familia_pgdata:
